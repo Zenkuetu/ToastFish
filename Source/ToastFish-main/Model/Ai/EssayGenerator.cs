@@ -90,6 +90,13 @@ namespace ToastFish.Model.Ai
                 Model = _customEndpoint[1];
                 ReasonModel = _customEndpoint[2];
             }
+            else
+            {
+                // #155：首次进入自定义服务商时不能沿用上一个服务商的端点/模型（会直接拿 DeepSeek 地址去自定义请求）
+                BaseUrl = "https://api.openai.com/v1";
+                Model = "gpt-4o-mini";
+                ReasonModel = "gpt-4o-mini";
+            }
             // 预设只是首次进入该服务商的默认值：用户改过模型名就以用户值为准
             string savedModel, savedReason;
             if (_providerModels.TryGetValue(provider, out savedModel) && !string.IsNullOrEmpty(savedModel))
@@ -136,6 +143,7 @@ namespace ToastFish.Model.Ai
             try
             {
                 if (!File.Exists(ConfigPath)) return;
+                bool sawApiKeyLine = false;
                 foreach (string line in File.ReadAllLines(ConfigPath, Encoding.UTF8))
                 {
                     int eq = line.IndexOf('=');
@@ -147,7 +155,7 @@ namespace ToastFish.Model.Ai
                         case "provider": int.TryParse(v, out Provider); break;
                         case "readingMode": int.TryParse(v, out ReadingMode); break;
                         case "modelMode": int.TryParse(v, out ModelMode); break;
-                        case "apiKey": ApiKey = v; break;
+                        case "apiKey": sawApiKeyLine = true; ApiKey = v; break;
                         case "baseUrl": if (v != "") BaseUrl = v; break;
                         case "model": if (v != "") Model = v; break;
                         case "reasonModel": if (v != "") ReasonModel = v; break;
@@ -176,7 +184,9 @@ namespace ToastFish.Model.Ai
                 }
                 // apiKey 存的是当前服务商的 Key，回填到按服务商分组的表里
                 if (ApiKey != "") _providerKeys[Provider] = ApiKey;
-                else if (_providerKeys.ContainsKey(Provider)) ApiKey = _providerKeys[Provider];
+                // #155：只有配置里根本没有 apiKey 行时，才用分服务商的旧值兜底；
+                // apiKey= 显式为空表示用户清除了 Key，不能又被 apiKey.N 复活
+                else if (!sawApiKeyLine && _providerKeys.ContainsKey(Provider)) ApiKey = _providerKeys[Provider];
                 // 当前服务商的模型名也记入按服务商分组的表，这样立刻切走再切回能还原
                 _providerModels[Provider] = Model;
                 _providerReasonModels[Provider] = ReasonModel;
@@ -197,6 +207,7 @@ namespace ToastFish.Model.Ai
             try
             {
                 if (ApiKey != "") _providerKeys[Provider] = ApiKey;
+                else _providerKeys.Remove(Provider); // #155：清除 Key 后同步删掉分服务商缓存
                 // 当前服务商的模型名落盘（用户改过就记住，切换时优先于预设）
                 _providerModels[Provider] = Model;
                 _providerReasonModels[Provider] = ReasonModel;
@@ -603,6 +614,12 @@ namespace ToastFish.Model.Ai
         public static string LastUserContent = null;
         public static string LastAssistantContent = null;
 
+        /// <summary>#155：最近一次成功生成的题型标签（ESSAY/CLOZE/…/TRANS/PRACTICE_TRANS），
+        /// 评分复用时必须校验它，防止把别的题型（或别的短文）的对话历史拼进评分请求。</summary>
+        public static string LastKind = null;
+        /// <summary>#155：最近一次成功生成的英译汉原文，评分时校验 </summary>
+        private static string _lastTransEn = null;
+
         /// <summary>当前活跃的 HTTP 请求，供 AbortActiveRequest 超时主动中止。</summary>
         private static volatile HttpWebRequest _activeRequest = null;
 
@@ -723,6 +740,7 @@ namespace ToastFish.Model.Ai
                     if (!PostChat(fbBody, false, out fbContent, out fbError)) return false;
                     if (!parse(fbContent, out fb, out fbError)) return false;
                     if (afterParse != null) fb = afterParse(fb, true);   // true = 用的是快速版 prompt
+                    LastKind = tag;
                     return true;
                 }
 
@@ -749,6 +767,7 @@ namespace ToastFish.Model.Ai
 
                 if (afterParse != null) parsed = afterParse(parsed, false);
                 result = parsed;
+                LastKind = tag;
                 return true;
             }
             catch (WebException we)
@@ -1151,7 +1170,7 @@ namespace ToastFish.Model.Ai
 
             var msgs = new List<KeyValuePair<string, string>>();
             string sys = LastSysPrompt;
-            if (!string.IsNullOrEmpty(sys) && !string.IsNullOrEmpty(LastAssistantContent)
+            if (LastKind == "ESSAY" && !string.IsNullOrEmpty(sys) && !string.IsNullOrEmpty(LastAssistantContent)
                 && !string.IsNullOrEmpty(LastUserContent) && LastAssistantContent.Length < 12000)
             {
                 msgs.Add(new KeyValuePair<string, string>("user", LastUserContent));
@@ -1230,8 +1249,12 @@ namespace ToastFish.Model.Ai
 
             var msgs = new List<KeyValuePair<string, string>>();
             string sys = LastSysPrompt;
-            if (!string.IsNullOrEmpty(sys) && !string.IsNullOrEmpty(LastAssistantContent)
-                && !string.IsNullOrEmpty(LastUserContent) && LastAssistantContent.Length < 12000)
+            // #155：只在本段原文就是上一次生成的那一篇时复用对话，避免串到别的题型/短文
+            bool canReuse = (LastKind == "TRANS" || LastKind == "PRACTICE_TRANS")
+                && _lastTransEn == (passage ?? "")
+                && !string.IsNullOrEmpty(sys) && !string.IsNullOrEmpty(LastAssistantContent)
+                && !string.IsNullOrEmpty(LastUserContent) && LastAssistantContent.Length < 12000;
+            if (canReuse)
             {
                 msgs.Add(new KeyValuePair<string, string>("user", LastUserContent));
                 msgs.Add(new KeyValuePair<string, string>("assistant", LastAssistantContent));
@@ -1289,12 +1312,22 @@ namespace ToastFish.Model.Ai
 
             var g = new TransGrade();
             object v;
-            if (doc.TryGetValue("score", out v) && v != null)
+            // #155：没有 score / 不是数字 / NaN / 超出 0~10 都按评分失败处理，
+            // 不能默认 0 分或悄悄钳制 —— 否则模型偶尔漏字段会被当成「0 分」记进成绩。
+            if (!doc.TryGetValue("score", out v) || v == null)
             {
-                try { g.Score = Convert.ToDouble(v); } catch { g.Score = 0; }
+                error = "评分结果缺少 score（0~10）";
+                return false;
             }
-            if (g.Score < 0) g.Score = 0;
-            if (g.Score > 10) g.Score = 10;
+            double sc;
+            try { sc = Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture); }
+            catch { error = "评分结果的 score 不是数字"; return false; }
+            if (double.IsNaN(sc) || double.IsInfinity(sc) || sc < 0 || sc > 10)
+            {
+                error = "评分结果的 score 超出 0~10";
+                return false;
+            }
+            g.Score = sc;
 
             var hits = doc.TryGetValue("hits", out v) ? v as System.Collections.ArrayList : null;
             if (hits != null)
@@ -1402,7 +1435,28 @@ namespace ToastFish.Model.Ai
         {
             return TryGenerateJson("TRANS", words,
                 TRANS_PROMPT_KAOYAN, TRANS_PROMPT_REASON_KAOYAN, 3000,
-                ParseTransPassage, null, out result, out error);
+                ParseTransPassage,
+                (r, usedFast) =>
+                {
+                    RecordTransHistory(r,
+                        (usedFast || AiConfig.ModelMode != 1) ? TRANS_PROMPT_KAOYAN : TRANS_PROMPT_REASON_KAOYAN,
+                        words);
+                    return r;
+                }, out result, out error);
+        }
+
+        /// <summary>#155：英译汉生成成功后记录对话历史，供整段评分复用；同时记下原文供校验。</summary>
+        private static void RecordTransHistory(TransPassage r, string usedSysPrompt, List<string> words)
+        {
+            if (r == null) return;
+            LastSysPrompt = usedSysPrompt;
+            LastUserContent = words == null ? "" : string.Join(", ", words.ToArray());
+            var d = new Dictionary<string, object>();
+            d["en"] = r.En ?? "";
+            d["ref"] = r.Reference ?? "";
+            d["points"] = r.Points ?? new List<string>();
+            LastAssistantContent = new JavaScriptSerializer().Serialize(d);
+            _lastTransEn = r.En ?? "";
         }
 
         // ===== 短文练习（Alt+R，#144 / 2026-11-18）=====
@@ -1567,7 +1621,13 @@ namespace ToastFish.Model.Ai
                     string s = ExtractJsonField(content, "source");
                     if (!string.IsNullOrEmpty(s)) srcLocal = s;
                     return ParseTransPassage(content, out r, out e);
-                }, null, out result, out error);
+                },
+                (r, usedFast) =>
+                {
+                    // 快速/推理两份 prompt 相同；记录实际发出去的那份
+                    RecordTransHistory(r, usedFast ? fast : reason, words);
+                    return r;
+                }, out result, out error);
             source = srcLocal;
             return ok;
         }

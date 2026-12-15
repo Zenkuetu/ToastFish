@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -118,6 +118,9 @@ namespace ToastFish.Model.SM2plus
         public void updateCard(double curScore)
         {
             bool isLapsed = false;
+            // #155：重学成功分支会先把 dateLastReviewed 改成 Now，后面算已过天数就永远是 0。
+            // 状态机开始前保存上一个复习时间，SM2 计算改用这份旧值。
+            DateTime prevReviewed = dateLastReviewed;
             switch (status)
             {
                 case Cardstatus.New:
@@ -195,6 +198,7 @@ namespace ToastFish.Model.SM2plus
                     {
                         status = Cardstatus.Reviewed;
                         dateLastReviewed = DateTime.Now;
+                        lastScore = curScore;   // #155：重学成功也要记分，否则统计/复盘永远停在 Again
                     }
                     else if (curScore == Parameters.Good)
                     {
@@ -218,11 +222,13 @@ namespace ToastFish.Model.SM2plus
                     {
                         status = Cardstatus.Reviewed;
                         dateLastReviewed = DateTime.Now;
+                        lastScore = curScore;   // #155
                     }
                     else if (curScore == Parameters.Good)
                     {
                         status = Cardstatus.Reviewed;
                         dateLastReviewed = DateTime.Now;
+                        lastScore = curScore;   // #155
                     }
                     else if (curScore == Parameters.Hard)
                     {
@@ -243,7 +249,7 @@ namespace ToastFish.Model.SM2plus
             // BUG FIX: 保存旧的 dateLastReviewed 用于计算已过天数
             // 之前这里先设 dateLastReviewed = DateTime.Now，再拿它算 daysSpan，结果永远是 0
             // 导致 difficulty 和 daysBetweenReviews 永远不变
-            DateTime oldLastReviewed = dateLastReviewed;
+            DateTime oldLastReviewed = prevReviewed;   // #155：用状态机改动前的旧时间
             dateLastReviewed = DateTime.Now;
 
             bool correct = curScore >= Parameters.Correct;

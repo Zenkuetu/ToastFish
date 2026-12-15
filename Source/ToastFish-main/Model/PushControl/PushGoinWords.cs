@@ -1,14 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Formatters.Binary;
 using System.Threading.Tasks;
-using Microsoft.Toolkit.Uwp.Notifications;
 using ToastFish.Model.SqliteControl;
 using ToastFish.Model.Mp3;
 using System.Threading;
 using ToastFish.Model.Log;
+using ToastFish.View;
 
 namespace ToastFish.Model.PushControl
 {
@@ -17,69 +18,6 @@ namespace ToastFish.Model.PushControl
         // 当前推送单词的状态
         public static int WORD_NUMBER = 10;  // 单词数量
 
-        public Task<int> ProcessToastNotificationOrderGoin()
-        {
-            var Tcs = new TaskCompletionSource<int>();
-
-            ToastNotificationManagerCompat.OnActivated += toastArgs =>
-            {
-                ToastArguments Args = ToastArguments.Parse(toastArgs.Argument);
-                string Status = "";
-                try
-                {
-                    Status = Args["action"];
-                }
-                catch
-                {
-                }
-                if (Status == "succeed")
-                {
-                    Tcs.TrySetResult(0);
-                }
-                else if (Status == "fail")
-                {
-                    Tcs.TrySetResult(1);
-                }
-                else if (Status == "voice")
-                {
-                    Tcs.TrySetResult(2);
-                }
-                else
-                {
-                    Tcs.TrySetResult(1);
-                }
-            };
-            return Tcs.Task;
-        }
-
-        public Task<int> ProcessToastNotificationGoinQuestion()
-        {
-            var Tcs = new TaskCompletionSource<int>();
-
-            ToastNotificationManagerCompat.OnActivated += toastArgs =>
-            {
-                ToastArguments Args = ToastArguments.Parse(toastArgs.Argument);
-                string Status = "";
-                try
-                {
-                    Status = Args["action"];
-                }
-                catch
-                {
-                    Tcs.TrySetResult(-1);
-                }
-                if (Status == QUESTION_CURRENT_RIGHT_ANSWER.ToString())
-                {
-                    Tcs.TrySetResult(1);
-                }
-                else
-                {
-                    Tcs.TrySetResult(0);
-                }
-            };
-            return Tcs.Task;
-        }
-
         public static void OrderGoin(Object Words)
         {
             IsLearningActive = true;
@@ -87,151 +25,71 @@ namespace ToastFish.Model.PushControl
             try
             {
             WordType WordList = (WordType)Words;
-            PushGoinWords pushGoinWords= new PushGoinWords();
+            PushGoinWords pushGoinWords = new PushGoinWords();
             int Number = (int)WordList.Number;
             Select Query = new Select();
             List<GoinWord> GoinList = Query.GetGainWordList();
+            if (GoinList.Count == 0)
+            {
+                pushGoinWords.PushMessage("五十音词库里没有单词");
+                return;
+            }
             int GoinProgress = Query.GetGoinProgress();
-            int Limit = GoinProgress + Number;
             List<GoinWord> TestList = new List<GoinWord>();
 
             CreateLog Log = new CreateLog();
             String LogName = "Log\\" + DateTime.Now.ToString().Replace('/', '-').Replace(' ', '_').Replace(':', '-') + "_五十音.xlsx";
             Log.OutputExcel(LogName, GoinList, "五十音");
 
-            GoinWord CurrentWord = new GoinWord();
-            while (GoinProgress < Limit)
+            int remaining = Number;
+            while (remaining > 0 && !PushWords.RoundAbort)
             {
-                if (pushGoinWords.WORD_CURRENT_STATUS != 3)
-                    CurrentWord = GoinList[GoinProgress - 1];
-                pushGoinWords.PushGoinWord(CurrentWord);
+                if (PushWords.RoundAbort) return;   // #155：Alt+Q 中断
+                // #155：原来用 GoinList[GoinProgress - 1]，进度为 0 时直接越界；按进度取当前词并取模防越界
+                int index = GoinProgress % GoinList.Count;
+                if (index < 0) index = 0;
+                GoinWord CurrentWord = GoinList[index];
 
-                pushGoinWords.WORD_CURRENT_STATUS = 2;
-                while (pushGoinWords.WORD_CURRENT_STATUS == 2)
+                bool learned = false;
+                while (!PushWords.RoundAbort)
                 {
-                    var task = pushGoinWords.ProcessToastNotificationOrderGoin();
-                    if (task.Result == 0)
+                    pushGoinWords.PushGoinWord(CurrentWord);
+                    int rst = pushGoinWords.ProcessToastNotificationRecitation().Result;
+                    if (rst == ABORT_SENTINEL) return;   // #155：中断哨兵
+                    if (rst == 0) { learned = true; break; }
+                    if (rst == 1) break;
+                    if (rst == 2)
                     {
-                        pushGoinWords.WORD_CURRENT_STATUS = 1;
-                    }
-                    else if (task.Result == 1)
-                    {
-                        pushGoinWords.WORD_CURRENT_STATUS = 0;
-                    }
-                    else if (task.Result == 2)
-                    {
-                        pushGoinWords.WORD_CURRENT_STATUS = 3;
                         MUSIC temp = new MUSIC();
                         temp.FileName = ".\\Resources\\Goin\\" + CurrentWord.romaji + ".mp3";
                         temp.play();
                     }
                 }
-                if (pushGoinWords.WORD_CURRENT_STATUS == 1)
+                if (PushWords.RoundAbort) return;
+                if (learned)
                 {
                     TestList.Add(CurrentWord);
                     Query.UpdateCount();
                     GoinProgress += 1;
                 }
-
-                Number--;
-                if (GoinProgress > 104)
-                {
-                    GoinProgress %= 104;
-                    Limit = GoinProgress + Number;
-                }
+                // #155：每张卡（记住/跳过）都消耗一次配额，旧版按 GoinProgress<Limit 判断，全跳过会死循环
+                remaining--;
             }
             pushGoinWords.PushMessage("背完了！接下来开始测验！");
             Thread.Sleep(3000);
+            if (PushWords.RoundAbort) return;
 
-            while (TestList.Count != 0)
+            while (TestList.Count != 0 && !PushWords.RoundAbort)
             {
-                ToastNotificationManagerCompat.History.Clear();
+                if (PushWords.RoundAbort) return;
                 Thread.Sleep(500);
-                CurrentWord = pushGoinWords.GetRandomGoinWord(TestList);
+                GoinWord CurrentWord = pushGoinWords.GetRandomGoinWord(TestList);
                 List<GoinWord> FakeWordList = Query.GetTwoGoinRandomWords(CurrentWord);
-
-                Random Rd = new SafeRandom();
-                int Type = Rd.Next(3);
-                string RightAnswer = "";
-                if(Type == 0)
-                {
-                    pushGoinWords.PushOneGoinWordQuestion_1(CurrentWord, FakeWordList[0], FakeWordList[1]);
-                    RightAnswer = CurrentWord.hiragana;
-                }
-                else if(Type == 1)
-                {
-                    pushGoinWords.PushOneGoinWordQuestion_2(CurrentWord, FakeWordList[0], FakeWordList[1]);
-                    RightAnswer = CurrentWord.katakana;
-                }
-                else if(Type == 2)
-                {
-                    pushGoinWords.PushOneGoinWordQuestion_3(CurrentWord, FakeWordList[0], FakeWordList[1]);
-                    RightAnswer = CurrentWord.katakana;
-                }
-
-                pushGoinWords.QUESTION_CURRENT_STATUS = 2;
-                while (pushGoinWords.QUESTION_CURRENT_STATUS == 2)
-                {
-                    var task = pushGoinWords.ProcessToastNotificationGoinQuestion();
-                    if (task.Result == 1)
-                        pushGoinWords.QUESTION_CURRENT_STATUS = 1;
-                    else if (task.Result == 0)
-                        pushGoinWords.QUESTION_CURRENT_STATUS = 0;
-                    else if (task.Result == -1)
-                        pushGoinWords.QUESTION_CURRENT_STATUS = -1;
-                }
-
-                if (pushGoinWords.QUESTION_CURRENT_STATUS == 1)
+                if (FakeWordList.Count < 2)
                 {
                     TestList.Remove(CurrentWord);
-                    Thread.Sleep(500);
+                    continue;
                 }
-                else if (pushGoinWords.QUESTION_CURRENT_STATUS == 0)
-                {
-                    //CopyList.Remove(CurrentWord);
-                    try {
-    new ToastContentBuilder()
-    .AddText("错误 正确答案：" + pushGoinWords.AnswerDict[pushGoinWords.QUESTION_CURRENT_RIGHT_ANSWER.ToString()] + '.' + RightAnswer)
-    .Show();
-                    } catch { }
-                    Thread.Sleep(3000);
-                }
-            }
-            ToastNotificationManagerCompat.History.Clear();
-            pushGoinWords.PushMessage("结束了！恭喜！");
-            }
-            finally { IsLearningActive = false; }
-        }
-
-        public static void UnorderGoin(Object Num)
-        {
-            IsLearningActive = true;
-            PushWords.RoundAbort = false;
-            try
-            {
-            int Number = (int)Num;
-            Select Query = new Select();
-            List<GoinWord> TestList = Query.GetGainWordList();
-            PushGoinWords pushGoinWords = new PushGoinWords();
-
-            while (TestList.Count > Number)
-            {
-                Random Rd = new SafeRandom();
-                int Index = Rd.Next(TestList.Count);
-                TestList.RemoveAt(Index);
-            }
-
-            CreateLog Log = new CreateLog();
-            String LogName = "Log\\" + DateTime.Now.ToString().Replace('/', '-').Replace(' ', '_').Replace(':', '-') + "_随机五十音.xlsx";
-            Log.OutputExcel(LogName, TestList, "五十音");
-
-            GoinWord CurrentWord = new GoinWord();
-            while (TestList.Count != 0)
-            {
-                ToastNotificationManagerCompat.History.Clear();
-                Thread.Sleep(500);
-                CurrentWord = pushGoinWords.GetRandomGoinWord(TestList);
-                List<GoinWord> FakeWordList = Query.GetTwoGoinRandomWords(CurrentWord);
 
                 Random Rd = new SafeRandom();
                 int Type = Rd.Next(3);
@@ -246,7 +104,7 @@ namespace ToastFish.Model.PushControl
                     pushGoinWords.PushOneGoinWordQuestion_2(CurrentWord, FakeWordList[0], FakeWordList[1]);
                     RightAnswer = CurrentWord.katakana;
                 }
-                else if (Type == 2)
+                else
                 {
                     pushGoinWords.PushOneGoinWordQuestion_3(CurrentWord, FakeWordList[0], FakeWordList[1]);
                     RightAnswer = CurrentWord.katakana;
@@ -255,271 +113,183 @@ namespace ToastFish.Model.PushControl
                 pushGoinWords.QUESTION_CURRENT_STATUS = 2;
                 while (pushGoinWords.QUESTION_CURRENT_STATUS == 2)
                 {
-                    var task = pushGoinWords.ProcessToastNotificationGoinQuestion();
-                    if (task.Result == 1)
+                    int rst = pushGoinWords.ProcessToastNotificationQuestion().Result;
+                    if (rst == ABORT_SENTINEL) return;   // #155：中断哨兵
+                    if (rst == 1)
                         pushGoinWords.QUESTION_CURRENT_STATUS = 1;
-                    else if (task.Result == 0)
+                    else if (rst == 0)
                         pushGoinWords.QUESTION_CURRENT_STATUS = 0;
-                    else if (task.Result == -1)
+                    else if (rst == -1)
                         pushGoinWords.QUESTION_CURRENT_STATUS = -1;
                 }
+                if (PushWords.RoundAbort) return;
 
                 if (pushGoinWords.QUESTION_CURRENT_STATUS == 1)
                 {
                     TestList.Remove(CurrentWord);
-                    //PushWords.PushMessage("正确,太强了吧！");
-                    //Thread.Sleep(3000);
+                    Thread.Sleep(500);
                 }
                 else if (pushGoinWords.QUESTION_CURRENT_STATUS == 0)
                 {
-                    //CopyList.Remove(CurrentWord);
-                    try {
-    new ToastContentBuilder()
-    .AddText("错误 正确答案：" + pushGoinWords.AnswerDict[pushGoinWords.QUESTION_CURRENT_RIGHT_ANSWER.ToString()] + '.' + RightAnswer)
-    .Show();
-                    } catch { }
+                    ToastBridge.ShowMessage("ToastFish", "错误 正确答案：" + pushGoinWords.AnswerDict[pushGoinWords.QUESTION_CURRENT_RIGHT_ANSWER.ToString()] + '.' + RightAnswer, 3000);
                     Thread.Sleep(3000);
                 }
+                else if (pushGoinWords.QUESTION_CURRENT_STATUS == -1)
+                {
+                    TestList.Remove(CurrentWord);   // #155：跳过，别让同一题无限重出
+                }
             }
-            ToastNotificationManagerCompat.History.Clear();
             pushGoinWords.PushMessage("结束了！恭喜！");
             }
             finally { IsLearningActive = false; }
         }
 
+        public static void UnorderGoin(Object Num)
+        {
+            IsLearningActive = true;
+            PushWords.RoundAbort = false;
+            try
+            {
+            int Number = (int)Num;
+            Select Query = new Select();
+            PushGoinWords pushGoinWords = new PushGoinWords();
+            List<GoinWord> AllList = Query.GetGainWordList();
+            int GoinProgress = Math.Min(Query.GetGoinProgress(), AllList.Count);
+            if (GoinProgress <= 0 || AllList.Count == 0)
+            {
+                pushGoinWords.PushMessage("当前五十音还没有学过的内容，先去学一轮再来测试吧");
+                return;
+            }
+            // #155：旧版 GetGainWordList() 取的是全部 104 个五十音（未按学习进度过滤），会考到没学过的
+            List<GoinWord> TestList = AllList.Take(GoinProgress).ToList();
+
+            while (TestList.Count > Number)
+            {
+                Random Rd = new SafeRandom();
+                int Index = Rd.Next(TestList.Count);
+                TestList.RemoveAt(Index);
+            }
+
+            CreateLog Log = new CreateLog();
+            String LogName = "Log\\" + DateTime.Now.ToString().Replace('/', '-').Replace(' ', '_').Replace(':', '-') + "_随机五十音.xlsx";
+            Log.OutputExcel(LogName, TestList, "五十音");
+
+            while (TestList.Count != 0)
+            {
+                if (PushWords.RoundAbort) break;   // #155：Alt+Q 中断
+                Thread.Sleep(500);
+                GoinWord CurrentWord = pushGoinWords.GetRandomGoinWord(TestList);
+                List<GoinWord> FakeWordList = Query.GetTwoGoinRandomWords(CurrentWord);
+                if (FakeWordList.Count < 2)
+                {
+                    TestList.Remove(CurrentWord);
+                    continue;
+                }
+
+                Random Rd = new SafeRandom();
+                int Type = Rd.Next(3);
+                string RightAnswer = "";
+                if (Type == 0)
+                {
+                    pushGoinWords.PushOneGoinWordQuestion_1(CurrentWord, FakeWordList[0], FakeWordList[1]);
+                    RightAnswer = CurrentWord.hiragana;
+                }
+                else if (Type == 1)
+                {
+                    pushGoinWords.PushOneGoinWordQuestion_2(CurrentWord, FakeWordList[0], FakeWordList[1]);
+                    RightAnswer = CurrentWord.katakana;
+                }
+                else
+                {
+                    pushGoinWords.PushOneGoinWordQuestion_3(CurrentWord, FakeWordList[0], FakeWordList[1]);
+                    RightAnswer = CurrentWord.katakana;
+                }
+
+                pushGoinWords.QUESTION_CURRENT_STATUS = 2;
+                while (pushGoinWords.QUESTION_CURRENT_STATUS == 2)
+                {
+                    int rst = pushGoinWords.ProcessToastNotificationQuestion().Result;
+                    if (rst == ABORT_SENTINEL) return;   // #155：中断哨兵
+                    if (rst == 1)
+                        pushGoinWords.QUESTION_CURRENT_STATUS = 1;
+                    else if (rst == 0)
+                        pushGoinWords.QUESTION_CURRENT_STATUS = 0;
+                    else if (rst == -1)
+                        pushGoinWords.QUESTION_CURRENT_STATUS = -1;
+                }
+                if (PushWords.RoundAbort) break;
+
+                if (pushGoinWords.QUESTION_CURRENT_STATUS == 1)
+                {
+                    TestList.Remove(CurrentWord);
+                }
+                else if (pushGoinWords.QUESTION_CURRENT_STATUS == 0)
+                {
+                    ToastBridge.ShowMessage("ToastFish", "错误 正确答案：" + pushGoinWords.AnswerDict[pushGoinWords.QUESTION_CURRENT_RIGHT_ANSWER.ToString()] + '.' + RightAnswer, 3000);
+                    Thread.Sleep(3000);
+                }
+                else if (pushGoinWords.QUESTION_CURRENT_STATUS == -1)
+                {
+                    TestList.Remove(CurrentWord);   // #155：跳过，别让同一题无限重出
+                }
+            }
+            pushGoinWords.PushMessage("结束了！恭喜！");
+            }
+            finally { IsLearningActive = false; }
+        }
+
+        /// <summary>#155：五十音样卡从已废弃的 UWP Toast 迁到应用内 WinForms 弹窗。</summary>
         public void PushGoinWord(GoinWord CurrentWord)
         {
-            ToastNotificationManagerCompat.History.Clear();
-            string OneLine = "平假名：" + CurrentWord.hiragana + " 片假名：" + CurrentWord.katakana;
+            string OneLine = "平假名：" + CurrentWord.hiragana + "  片假名：" + CurrentWord.katakana;
             string TwoLine = "罗马音：" + CurrentWord.romaji;
+            string displayText = OneLine + "‖‖" + TwoLine + "‖‖‖‖";
+            NotificationForm.ShowWordPopup(
+                displayText + "‖‖",
+                new[] { "记住了！", "暂时跳过", "发音" },
+                answerIdx =>
+                {
+                    if (answerIdx >= 0 && answerIdx <= 2)
+                        HotKeytObservable.raiseEvent((answerIdx + 1).ToString());
+                },
+                NotificationForm.TIMEOUT_WORD);
+        }
 
-            try {
-    new ToastContentBuilder()
-    .AddText(OneLine)
-    .AddText(TwoLine)
-        .AddButton(new ToastButton()
-    .SetContent("记住了！")
-    .AddArgument("action", "succeed")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("发音")
-    .AddArgument("action", "voice")
-    .SetBackgroundActivation())
-    .Show();
-            } catch { }
+        private void PushGoinQuestion(string title, string question, string A, string B, string C)
+        {
+            Random Rd = new SafeRandom();
+            int AnswerIndex = Rd.Next(3);
+            QUESTION_CURRENT_RIGHT_ANSWER = AnswerIndex;
+
+            string[] pool = new[] { A, B, C };
+            string[] ordered = new string[3];
+            for (int i = 0; i < 3; i++)
+                ordered[i] = "ABC"[i] + "." + pool[(i - AnswerIndex + 3) % 3];
+
+            NotificationForm.ShowQuizPopup("五十音", title + "\n" + question, ordered,
+                answerIdx =>
+                {
+                    if (answerIdx >= 0 && answerIdx <= 2)
+                        HotKeytObservable.raiseEvent((answerIdx + 1).ToString());
+                });
         }
 
         public void PushOneGoinWordQuestion_1(GoinWord CurrentWord, GoinWord B, GoinWord C)
         {
-            string Question = CurrentWord.romaji;
-            string A = CurrentWord.hiragana;
-
-            Random Rd = new SafeRandom();
-            int AnswerIndex = Rd.Next(3);
-            QUESTION_CURRENT_RIGHT_ANSWER = AnswerIndex;
-
-            if (AnswerIndex == 0)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择平假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + A)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + B.hiragana)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + C.hiragana)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-        .Show();
-                } catch { }
-            }
-            else if (AnswerIndex == 1)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择平假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + B.hiragana)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + A)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + C.hiragana)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-    .Show();
-                } catch { }
-            }
-            else if (AnswerIndex == 2)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择平假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + C.hiragana)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + B.hiragana)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + A)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-    .Show();
-                } catch { }
-            }
+            // 看罗马音选平假名
+            PushGoinQuestion("选择平假名", CurrentWord.romaji, CurrentWord.hiragana, B.hiragana, C.hiragana);
         }
 
         public void PushOneGoinWordQuestion_2(GoinWord CurrentWord, GoinWord B, GoinWord C)
         {
-            string Question = CurrentWord.hiragana;
-            string A = CurrentWord.katakana;
-
-            Random Rd = new SafeRandom();
-            int AnswerIndex = Rd.Next(3);
-            QUESTION_CURRENT_RIGHT_ANSWER = AnswerIndex;
-
-            if (AnswerIndex == 0)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择片假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + A)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + B.katakana)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + C.katakana)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-        .Show();
-                } catch { }
-            }
-            else if (AnswerIndex == 1)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择片假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + B.katakana)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + A)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + C.katakana)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-    .Show();
-                } catch { }
-            }
-            else if (AnswerIndex == 2)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择片假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + C.katakana)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + B.katakana)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + A)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-    .Show();
-                } catch { }
-            }
+            // 看平假名选片假名
+            PushGoinQuestion("选择片假名", CurrentWord.hiragana, CurrentWord.katakana, B.katakana, C.katakana);
         }
 
         public void PushOneGoinWordQuestion_3(GoinWord CurrentWord, GoinWord B, GoinWord C)
         {
-            string Question = CurrentWord.romaji;
-            string A = CurrentWord.katakana;
-
-            Random Rd = new SafeRandom();
-            int AnswerIndex = Rd.Next(3);
-            QUESTION_CURRENT_RIGHT_ANSWER = AnswerIndex;
-
-            if (AnswerIndex == 0)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择片假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + A)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + B.katakana)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + C.katakana)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-        .Show();
-                } catch { }
-            }
-            else if (AnswerIndex == 1)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择片假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + B.katakana)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + A)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + C.katakana)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-    .Show();
-                } catch { }
-            }
-            else if (AnswerIndex == 2)
-            {
-                try {
-    new ToastContentBuilder()
-    .AddText("选择片假名\n" + Question)
-        .AddButton(new ToastButton()
-    .SetContent("A." + C.katakana)
-    .AddArgument("action", "0")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("B." + B.katakana)
-    .AddArgument("action", "1")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("C." + A)
-    .AddArgument("action", "2")
-    .SetBackgroundActivation())
-    .Show();
-                } catch { }
-            }
+            // 看罗马音选片假名
+            PushGoinQuestion("选择片假名", CurrentWord.romaji, CurrentWord.katakana, B.katakana, C.katakana);
         }
 
         public GoinWord GetRandomGoinWord(List<GoinWord> WordList)

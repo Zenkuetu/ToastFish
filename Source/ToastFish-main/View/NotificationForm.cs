@@ -786,7 +786,11 @@ namespace ToastFish.View
                         _overlayForms.Remove(form);   // #136 浮层不接管 _current
                         _previewForms.Remove(form);   // #139
                     }
-                    _isHidden = false;
+                    else
+                    {
+                        // #155：浮层关闭不能清掉宿主单词窗的隐藏标志（否则 Alt+Q 的 ResumeCurrentPopup 失效）
+                        _isHidden = false;
+                    }
                     form.Dispose();
                 };
 
@@ -1717,7 +1721,11 @@ namespace ToastFish.View
                 btn.Location = new Point((form.ClientSize.Width - btn.Width) / 2,
                                          form.ClientSize.Height - btnH - 14);
                 btn.FlatAppearance.BorderColor = Color.FromArgb(85, 85, 85);
-                btn.Click += (s, e) => { form.Close(); callback(0); };
+                // #155：finished/finish 守卫 —— 任何关闭路径都只回调一次，且先回调再 Close()
+                // （Close() 同步触发 FormClosed，那里会兜底 finish(-1)）
+                bool finished = false;
+                Action<int> finish = r => { if (finished) return; finished = true; callback(r); };
+                btn.Click += (s, e) => { finish(0); form.Close(); };
                 form.Controls.Add(btn);
 
                 // === 按真实内容高度校正窗口 ===
@@ -1752,16 +1760,19 @@ namespace ToastFish.View
                 if (timeoutMs > 0)   // 0 = 无时限，阅读材料不限时
                 {
                     timer = new System.Windows.Forms.Timer { Interval = timeoutMs };
-                    timer.Tick += (s, e) => { timer.Stop(); callback(-1); form.Close(); };
+                    timer.Tick += (s, e) => { timer.Stop(); finish(-1); form.Close(); };
                     timer.Start();
-                    form.Tag = new PopupState { Timer = timer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1 };
                 }
+                // #155：阅读理解等短文窗也必须标 Interactive —— 否则 ShowMessage 会把它们当普通弹窗关掉，
+                // 而调用方 done.WaitOne() 永不返回、学习挂死（同 #140 教训）
+                form.Tag = new PopupState { Timer = timer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1, Interactive = true };
 
                 form.FormClosed += (s, e) =>
                 {
                     timer?.Dispose();
                     if (_current == form) _current = null;
                     _isHidden = false;
+                    if (!finished) finish(-1);
                     form.Dispose();
                 };
 
@@ -1801,8 +1812,9 @@ namespace ToastFish.View
                     return;
                 }
 
-                // 无 Word 列表（回退）：直接进入 Phase 2（无测验）
-                ShowEssayContent(essayEN, essayCN, highlightWords, null, callback, timeoutMs, answersSink,
+                // 无 Word 列表（回退）：直接进入 Phase 2；#155 必须把 questions 传下去，
+                // 否则 Alt+R 短文练习（essayWords=null）永远没有测验
+                ShowEssayContent(essayEN, essayCN, highlightWords, questions, callback, timeoutMs, answersSink,
                     longSentences, translations, titleOverride);
             }));
         }
@@ -2489,6 +2501,9 @@ namespace ToastFish.View
                     var it = transList[idx];
 
                     int yy = 8;
+                    // #155：评分进行中禁止切句/按完成 —— 否则评分回来 showTransStage(idx) 会把会话拉回旧句，
+                    // 并把用户正在输入的下一句清掉；失败分支还会去写已被 Dispose 的旧 submitBtn。
+                    bool grading = false;
                     yy = addPanelLabel(string.Format("英译汉 {0}/{1}　把下面这句译成中文，AI 来评分", idx + 1, transList.Count),
                         fontQuizB, Color.FromArgb(120, 200, 255), yy, contentW);
 
@@ -2506,6 +2521,7 @@ namespace ToastFish.View
                     prevBtn.FlatAppearance.BorderColor = Color.FromArgb(80, 80, 100);
                     prevBtn.Click += (s2, e2) =>
                     {
+                        if (grading) return;
                         if (txt != null) transInputs[idx] = txt.Text;
                         showTransStage(idx - 1);
                     };
@@ -2521,6 +2537,7 @@ namespace ToastFish.View
                     nextBtn.FlatAppearance.BorderColor = Color.FromArgb(0, 150, 100);
                     nextBtn.Click += (s2, e2) =>
                     {
+                        if (grading) return;
                         if (txt != null) transInputs[idx] = txt.Text;
                         if (idx + 1 < transList.Count) showTransStage(idx + 1); else closeIntensive();
                     };
@@ -2586,6 +2603,9 @@ namespace ToastFish.View
                         if (mine.Length == 0) { submitBtn.Text = "先写下你的译文"; return; }
                         submitBtn.Enabled = false;
                         submitBtn.Text = "AI 评分中…";
+                        grading = true;
+                        prevBtn.Enabled = false;
+                        nextBtn.Enabled = false;
                         string sentence = it.Sentence, reference = it.Reference;
                         System.Threading.Tasks.Task.Run(() =>
                         {
@@ -2604,6 +2624,7 @@ namespace ToastFish.View
                                     if (form.IsDisposed) return;
                                     bool ok = res != null && (bool)res[0];
                                     var g = res != null ? res[1] as Model.Ai.TransGrade : null;
+                                    grading = false;
                                     if (ok && g != null) { transGrades[idx] = g; transErrors[idx] = null; showTransStage(idx); }
                                     else
                                     {
@@ -2612,6 +2633,8 @@ namespace ToastFish.View
                                         {
                                             submitBtn.Enabled = true;
                                             submitBtn.Text = "评分失败，点此重试";
+                                            prevBtn.Enabled = idx > 0;
+                                            nextBtn.Enabled = true;
                                         }
                                     }
                                 }));
@@ -3254,6 +3277,8 @@ namespace ToastFish.View
                 // 重新显示：恢复剩余时间
                 if (state?.Timer != null && state.PausedRemainingMs > 0)
                 {
+                    // #155：TotalMs 必须跟着剩余时间走，否则每按一次 Alt+H 隐藏+恢复，超时都被重置回满
+                    state.TotalMs = state.PausedRemainingMs;
                     state.Timer.Interval = state.PausedRemainingMs;
                     state.Timer.Start();
                     state.StartedAt = DateTime.Now;
@@ -3366,6 +3391,10 @@ namespace ToastFish.View
                 var wa = Screen.PrimaryScreen.WorkingArea;
                 form.PlaceBottomRight(wa);
 
+                // #155：任何关闭路径只回调一次，且先回调再 Close()（Close 同步触发 FormClosed 的 finish(-1)）
+                bool finished = false;
+                Action<int> finish = rr => { if (finished) return; finished = true; callback(rr); };
+
                 int y = padTop;
 
                 // 标题（惊喜复习用偏暖色调区分）
@@ -3413,21 +3442,23 @@ namespace ToastFish.View
                     {
                         btn.BackColor = Color.FromArgb(51, 51, 51);
                     };
-                    btn.Click += (s, e) => { MarkAnswered(form); form.Close(); callback(idx); };
+                    btn.Click += (s, e) => { MarkAnswered(form); finish(idx); form.Close(); };
                     form.Controls.Add(btn);
                     y += btnHs[i] + btnGap;
                 }
 
                 var timer = new System.Windows.Forms.Timer { Interval = timeoutMs };
-                timer.Tick += (s, e) => { timer.Stop(); callback(-1); form.Close(); };
+                timer.Tick += (s, e) => { timer.Stop(); finish(-1); form.Close(); };
                 timer.Start();
-                form.Tag = new PopupState { Timer = timer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1 };
+                // #155：惊喜复习窗是交互窗，缺 Interactive 会被 ShowMessage 当普通弹窗关掉，回调永不触发、_surpriseInProgress 永真
+                form.Tag = new PopupState { Timer = timer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1, Interactive = true };
 
                 form.FormClosed += (s, e) =>
                 {
                     timer.Dispose();
                     if (_current == form) _current = null;
                     _isHidden = false;
+                    if (!finished) finish(-1);
                     form.Dispose();
                 };
 
@@ -3448,10 +3479,11 @@ namespace ToastFish.View
             Action<string> answersSink = null)
         {
             var dispatcher = Model.PushControl.PushWords.UIDispatcher;
-            if (dispatcher == null) { callback(0); return; }
+            if (dispatcher == null) { callback(-1); return; }
 
             dispatcher.BeginInvoke(new Action(() =>
             {
+                CloseMessageOverlays();
                 var wa = Screen.PrimaryScreen.WorkingArea;
                 int pad = 10;
                 int cw = Math.Min(680, wa.Width - 40);
@@ -3561,7 +3593,11 @@ namespace ToastFish.View
                 Action ResizeForPassage = null;
 
                 var form = new PopupForm(formW, formH, "ToastFish - 15选10 完形填空", back: Color.FromArgb(32, 32, 48), fore: Color.FromArgb(230, 230, 230));
-form.PlaceBottomRight();
+                form.PlaceBottomRight();
+
+                // #155：finish 守卫 —— 任何关闭路径只回调一次，且先回调再 Close()
+                bool finished = false;
+                Action<int> finish = rr => { if (finished) return; finished = true; callback(rr); };
 
                 // 1. 标题
                 int y = pad;
@@ -3836,14 +3872,12 @@ form.PlaceBottomRight();
                 {
                     if (st.Submitted)
                     {
-                        // 第二次点击 → 关闭
+                        // 第二次点击 → 关闭（#155：先回调再关窗；attempted 用实际已填数，不是候选数）
                         int corr = st.CountCorrect();
-                        clTimer?.Stop(); clTimer?.Dispose();
-                        if (_current == form) _current = null;
-                        _isHidden = false;
+                        clTimer?.Stop();
                         answersSink?.Invoke(BuildWriteAnswersJson(st.Filled, st.Correct));
-                        form.Close(); form.Dispose();
-                        callback((correctWordCount << 16) | corr);
+                        finish((st.FilledCount << 16) | corr);
+                        form.Close();
                     }
                     else if (st.FilledCount >= minToSubmit)
                     {
@@ -3937,15 +3971,14 @@ form.PlaceBottomRight();
                         clTimer.Stop();
                         int corr = st.CountCorrect();
                         int att = st.FilledCount;
-                        if (_current == form) _current = null;
-                        _isHidden = false;
                         answersSink?.Invoke(BuildWriteAnswersJson(st.Filled, st.Correct));
-                        form.Close(); form.Dispose();
-                        callback((att << 16) | corr);
+                        finish((att << 16) | corr);
+                        form.Close();
                     };
                     clTimer.Start();
-                    form.Tag = new PopupState { Timer = clTimer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1 };
                 }
+                // #155：填空窗是交互窗，必须带 Interactive（否则 ShowMessage 顶掉它、等待方永久挂死）
+                form.Tag = new PopupState { Timer = clTimer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1, Interactive = true };
 
                 // 9. 清理
                 form.FormClosed += (s2, e2) =>
@@ -3953,6 +3986,7 @@ form.PlaceBottomRight();
                     clTimer?.Dispose();
                     if (_current == form) _current = null;
                     _isHidden = false;
+                    if (!finished) finish(-1);
                     form.Dispose();
                 };
 
@@ -4036,10 +4070,11 @@ form.PlaceBottomRight();
             Action<string> answersSink = null)
         {
             var dispatcher = Model.PushControl.PushWords.UIDispatcher;
-            if (dispatcher == null) { callback(0); return; }
+            if (dispatcher == null) { callback(-1); return; }
 
             dispatcher.BeginInvoke(new Action(() =>
             {
+                CloseMessageOverlays();
                 var wa = Screen.PrimaryScreen.WorkingArea;
                 int pad = 10;
                 int cw = Math.Min(680, wa.Width - 40);
@@ -4174,7 +4209,11 @@ form.PlaceBottomRight();
 
                 int y = pad;
                 var form = new PopupForm(formW, formH, "ToastFish", back: Color.FromArgb(32, 32, 48), fore: Color.FromArgb(230, 230, 230));
-form.PlaceBottomRight();
+                form.PlaceBottomRight();
+
+                // #155：finish 守卫 —— 任何关闭路径只回调一次，且先回调再 Close()
+                bool finished = false;
+                Action<int> finish = rr => { if (finished) return; finished = true; callback(rr); };
 
                 // 1. 标题
                 form.Controls.Add(new Label
@@ -4362,13 +4401,12 @@ form.PlaceBottomRight();
                 {
                     if (st.Submitted)
                     {
+                        // #155：先回调再关窗
                         int corr = st.CountCorrect();
-                        clTimer?.Stop(); clTimer?.Dispose();
-                        if (_current == form) _current = null;
-                        _isHidden = false;
+                        clTimer?.Stop();
                         answersSink?.Invoke(BuildWriteAnswersJson(st.Filled, st.Correct));
-                        form.Close(); form.Dispose();
-                        callback((st.FilledCount << 16) | corr);
+                        finish((st.FilledCount << 16) | corr);
+                        form.Close();
                     }
                     else if (st.FilledCount >= minToSubmit)
                     {
@@ -4399,15 +4437,14 @@ form.PlaceBottomRight();
                         clTimer.Stop();
                         int corr = st.CountCorrect();
                         int att = st.FilledCount;
-                        if (_current == form) _current = null;
-                        _isHidden = false;
                         answersSink?.Invoke(BuildWriteAnswersJson(st.Filled, st.Correct));
-                        form.Close(); form.Dispose();
-                        callback((att << 16) | corr);
+                        finish((att << 16) | corr);
+                        form.Close();
                     };
                     clTimer.Start();
-                    form.Tag = new PopupState { Timer = clTimer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1 };
                 }
+                // #155：填空窗是交互窗，必须带 Interactive（否则 ShowMessage 顶掉它、等待方永久挂死）
+                form.Tag = new PopupState { Timer = clTimer, TotalMs = timeoutMs, StartedAt = DateTime.Now, PausedRemainingMs = -1, Interactive = true };
 
                 // 9. 清理
                 form.FormClosed += (s2, e2) =>
@@ -4415,6 +4452,7 @@ form.PlaceBottomRight();
                     clTimer?.Dispose();
                     if (_current == form) _current = null;
                     _isHidden = false;
+                    if (!finished) finish(-1);
                     form.Dispose();
                 };
 

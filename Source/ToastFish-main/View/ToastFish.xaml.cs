@@ -31,6 +31,9 @@ namespace ToastFish
         Select Se = new Select();
         PushWords pushWords = new PushWords();
         Thread thread = new Thread(new ParameterizedThreadStart(PushWords.Recitation));
+        // #155：随机测试借用静态 Select.TABLE_NAME 跑题，结束后要还原，且不能把 Global.currentBookName 改掉
+        private int _randomTestSeq;
+        private volatile string _randomTestBaseTable;
         Dictionary<string, string> TablelDictionary = new Dictionary<string, string>(){
         {"CET4_1", "四级核心词汇"},{"CET4_3", "四级完整词汇"},{"CET6_1", "六级核心词汇"},
         {"CET6_3", "六级完整词汇"},{"GMAT_3", "GMAT词汇"},{"GRE_2", "GRE词汇"},
@@ -241,6 +244,7 @@ namespace ToastFish
         System.Windows.Forms.ToolStripMenuItem SetAiEssay = new System.Windows.Forms.ToolStripMenuItem();
         System.Windows.Forms.ToolStripMenuItem SetAiModel = new System.Windows.Forms.ToolStripMenuItem();
         System.Windows.Forms.ToolStripMenuItem SetAiKey = new System.Windows.Forms.ToolStripMenuItem();
+        System.Windows.Forms.ToolStripMenuItem ClearAiKey = new System.Windows.Forms.ToolStripMenuItem(); // #155 清除 Key 入口
         System.Windows.Forms.ToolStripMenuItem SetAiProvider = new System.Windows.Forms.ToolStripMenuItem();
         System.Windows.Forms.ToolStripMenuItem SetAiModels = new System.Windows.Forms.ToolStripMenuItem();
         System.Windows.Forms.ToolStripMenuItem SetAiFastModel = new System.Windows.Forms.ToolStripMenuItem();
@@ -321,6 +325,9 @@ namespace ToastFish
 
             SetAiKey.Text = "设置 " + Model.Ai.AiConfig.ProviderName + " Key";
             SetAiKey.Click += new EventHandler(AiKey_Click);
+
+            ClearAiKey.Text = "清除 " + Model.Ai.AiConfig.ProviderName + " Key";
+            ClearAiKey.Click += new EventHandler(ClearAiKey_Click);
 
             SetTestMode.Text = "测试模式";
             SetTestMode.Click += new EventHandler(TestMode_Click);
@@ -504,6 +511,7 @@ namespace ToastFish
             ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiModels);
             ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiProvider);
             ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiKey);
+            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(ClearAiKey);
             ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetTestMode);
             ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(ResetLearingStatus);
             
@@ -1077,6 +1085,9 @@ namespace ToastFish
             // 切换词库 → 清空 AI 短文累积（累积的 wordRank 属于旧词库，切换后无意义，2026-09-16）
             if (Select.TABLE_NAME != TempName) Select.ClearPendingEssayWords();
             Select.TABLE_NAME = TempName;
+            // #155：用户手动切库时，放弃随机测试的「结束后还原」逻辑
+            _randomTestBaseTable = null;
+            Interlocked.Increment(ref _randomTestSeq);
             Se.UpdateBookName(TempName);
             Se.UpdateTableCount();
             // 切库后提示「这些词你在别的词书学过」，选是则共享掌握度（#117）
@@ -1138,7 +1149,36 @@ namespace ToastFish
             }
         }
 
-        private void RandomWordTest_Click(object sender, EventArgs e)
+        // #155：随机测试统一入口。测试期间临时改 Select.TABLE_NAME，结束后还原成测试前的词书；
+        // 绝不改 Global.currentBookName（否则一次随机测试会把用户当前词书永久改掉）。
+        private void StartRandomTestThread(string targetTable, ParameterizedThreadStart start)
+        {
+            if (_randomTestBaseTable == null)
+                _randomTestBaseTable = Select.TABLE_NAME;
+            string baseTable = _randomTestBaseTable;
+            int seq = Interlocked.Increment(ref _randomTestSeq);
+            Select.TABLE_NAME = targetTable;
+            object arg = Select.WORD_NUMBER;
+            thread = new Thread(o =>
+            {
+                try
+                {
+                    start(o);
+                }
+                finally
+                {
+                    if (Thread.VolatileRead(ref _randomTestSeq) == seq)
+                    {
+                        if (Select.TABLE_NAME == targetTable)
+                            Select.TABLE_NAME = baseTable;
+                        _randomTestBaseTable = null;
+                    }
+                }
+            });
+            thread.Start(arg);
+        }
+
+        private void AbortRunningTestThread()
         {
             var state = thread.ThreadState;
             if (state == System.Threading.ThreadState.WaitSleepJoin || state == System.Threading.ThreadState.Stopped)
@@ -1154,60 +1194,26 @@ namespace ToastFish
                     Thread.Sleep(100);
                 }
             }
-            if (Select.TABLE_NAME == "StdJp_Mid" || Select.TABLE_NAME == "Goin")
-                Select.TABLE_NAME = "GRE_2";
-            thread = new Thread(new ParameterizedThreadStart(pushWords.UnorderWord));
-            thread.Start(Select.WORD_NUMBER);
+        }
+
+        private void RandomWordTest_Click(object sender, EventArgs e)
+        {
+            AbortRunningTestThread();
+            // 当前是日语/五十音时，英语随机测试借用 GRE_2；否则就在当前英语词书上测
+            string target = (Select.TABLE_NAME == "StdJp_Mid" || Select.TABLE_NAME == "Goin") ? "GRE_2" : Select.TABLE_NAME;
+            StartRandomTestThread(target, new ParameterizedThreadStart(pushWords.UnorderWord));
         }
 
         private void RandomGoinTest_Click(object sender, EventArgs e)
         {
-            Select.TABLE_NAME = "Goin";
-            Se.UpdateBookName("Goin");
-            var state = thread.ThreadState;
-            if (state == System.Threading.ThreadState.WaitSleepJoin || state == System.Threading.ThreadState.Stopped)
-            {
-                // #94：旧版是 while (状态 != Aborted) 无限等。线程如果早已正常结束（Stopped），
-                // Abort() 是空操作、状态永远不会变成 Aborted → 这里会永久卡住。
-                try { thread.Abort(); } catch { }
-                for (int i = 0; i < 30; i++)
-                {
-                    var ts = thread.ThreadState;
-                    if (ts == System.Threading.ThreadState.Aborted || ts == System.Threading.ThreadState.Stopped)
-                        break;
-                    Thread.Sleep(100);
-                }
-                if (Select.TABLE_NAME == "Goin")
-                    thread = new Thread(new ParameterizedThreadStart(PushGoinWords.UnorderGoin));
-                thread.Start(Select.WORD_NUMBER);
-            }
-            else
-            {
-                if (Select.TABLE_NAME == "Goin")
-                    thread = new Thread(new ParameterizedThreadStart(PushGoinWords.UnorderGoin));
-                thread.Start(Select.WORD_NUMBER);
-            }
+            AbortRunningTestThread();
+            StartRandomTestThread("Goin", new ParameterizedThreadStart(PushGoinWords.UnorderGoin));
         }
 
         private void RandomJpWordTest_Click(object sender, EventArgs e)
         {
-            var state = thread.ThreadState;
-            if (state == System.Threading.ThreadState.WaitSleepJoin || state == System.Threading.ThreadState.Stopped)
-            {
-                // #94：旧版是 while (状态 != Aborted) 无限等。线程如果早已正常结束（Stopped），
-                // Abort() 是空操作、状态永远不会变成 Aborted → 这里会永久卡住。
-                try { thread.Abort(); } catch { }
-                for (int i = 0; i < 30; i++)
-                {
-                    var ts = thread.ThreadState;
-                    if (ts == System.Threading.ThreadState.Aborted || ts == System.Threading.ThreadState.Stopped)
-                        break;
-                    Thread.Sleep(100);
-                }
-            }
-            Select.TABLE_NAME = "StdJp_Mid";
-            thread = new Thread(new ParameterizedThreadStart(PushJpWords.UnorderWord));
-            thread.Start(Select.WORD_NUMBER);
+            AbortRunningTestThread();
+            StartRandomTestThread("StdJp_Mid", new ParameterizedThreadStart(PushJpWords.UnorderWord));
         }
 
         public  void ResetLearingStatus_Click(object sender, EventArgs e)
@@ -1318,6 +1324,24 @@ namespace ToastFish
                 NotificationForm.ShowMessage("ToastFish", Model.Ai.AiConfig.ProviderName + " API Key 已保存");
         }
 
+        /// <summary>#155：清除当前服务商的 API Key（原先只能覆盖，无法清空）。</summary>
+        private void ClearAiKey_Click(object sender, EventArgs e)
+        {
+            string name = Model.Ai.AiConfig.ProviderName;
+            if (string.IsNullOrEmpty(Model.Ai.AiConfig.ApiKey))
+            {
+                NotificationForm.ShowMessage("ToastFish", name + " 还没有设置 API Key");
+                return;
+            }
+            System.Windows.Forms.DialogResult r = System.Windows.Forms.MessageBox.Show(
+                "确定清除 " + name + " 的 API Key 吗？清除后该服务商需要重新填写 Key 才能使用 AI 短文。",
+                "ToastFish - 清除 API Key", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
+            if (r != System.Windows.Forms.DialogResult.Yes) return;
+            Model.Ai.AiConfig.ApiKey = "";
+            Model.Ai.AiConfig.Save();
+            NotificationForm.ShowMessage("ToastFish", name + " API Key 已清除");
+        }
+
         /// <summary>测试模式切换：学完自动恢复数据库，不影响真实学习记录。</summary>
         private void TestMode_Click(object sender, EventArgs e)
         {
@@ -1413,6 +1437,7 @@ namespace ToastFish
             }
             SetAiProvider.Text = "AI 服务商（" + Model.Ai.AiConfig.ProviderName + "）";
             SetAiKey.Text = "设置 " + Model.Ai.AiConfig.ProviderName + " Key";
+            ClearAiKey.Text = "清除 " + Model.Ai.AiConfig.ProviderName + " Key";
             RefreshAiModelMenuText();
 
             if (string.IsNullOrWhiteSpace(Model.Ai.AiConfig.ApiKey))
@@ -1478,8 +1503,17 @@ namespace ToastFish
         {
             // 先重新生成仪表盘，反映当前词库的最新进度（2026-09-05）。
             // 否则切换词库后打开会显示旧的 dashboard.html（仍是上一个词库的数据）。
-            PushWords.RefreshDashboard(15000);
+            // #155：生成最多要等 3 个候选解释器 × 15 秒，不能卡在 UI 线程（否则托盘/热键整片无响应）。
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                PushWords.RefreshDashboard(15000);
+                Dispatcher.BeginInvoke(new Action(OpenDashboardFile));
+            });
+        }
 
+        /// <summary>#155：仪表盘生成完成后回到 UI 线程打开（或提示失败）。</summary>
+        private void OpenDashboardFile()
+        {
             string dashboardPath = System.IO.Path.Combine(
                 System.AppDomain.CurrentDomain.BaseDirectory,
                 "Resources", "dashboard.html");
@@ -1596,4 +1630,3 @@ namespace ToastFish
         #endregion
     }
 }
-

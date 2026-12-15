@@ -67,6 +67,10 @@ namespace ToastFish.Model.PushControl
 
         public static void RequestAbortRound() { RoundAbort = true; }
 
+        /// <summary>#155：中断哨兵。AwaitAnswer 收到 RoundAbort 时返回它，调用方必须立即退出本轮，
+        /// 不能当成「重播」0 或「跳过/答错」-1 处理（否则会死循环、批量标已学或弹卡题框）。</summary>
+        internal const int ABORT_SENTINEL = -2;
+
 
         /// <summary>测试模式：本轮学习结束后自动恢复数据库，不保存学习记录。</summary>
         public static volatile bool TestMode = false;
@@ -156,6 +160,35 @@ namespace ToastFish.Model.PushControl
         private static bool _preFetchIsCloze = false;
         /// <summary>#143：本轮预生成的是英译汉（考研三种题型之一）。</summary>
         private static bool _preFetchIsTrans = false;
+
+        /// <summary>#155：预生成代数。每轮开头自增并清空上一轮的所有预取结果/任务，
+        /// 后台任务写结果前校验代数，避免上一轮迟到的任务污染新一轮。</summary>
+        private static volatile int _preFetchEpoch = 0;
+
+        /// <summary>#155：清空上一轮的预生成状态并推进代数（RecitationSM2 每轮开头调用）。</summary>
+        private static void ResetPreFetchState()
+        {
+            lock (_essayPreFetchLock)
+            {
+                _preFetchEpoch++;
+                _essayPreFetchResult = null;
+                _essayPreFetchTask = null;
+                _clozePreFetchResult = null;
+                _clozePreFetchTask = null;
+                _clozePreFetchWords = null;
+                _clozePreFetchError = null;
+                _cloze4PreFetchResult = null;
+                _cloze4PreFetchTask = null;
+                _cloze4PreFetchWords = null;
+                _cloze4PreFetchError = null;
+                _transPreFetchResult = null;
+                _transPreFetchTask = null;
+                _transPreFetchWords = null;
+                _transPreFetchError = null;
+                _preFetchIsCloze = false;
+                _preFetchIsTrans = false;
+            }
+        }
 
         /// <summary>
         /// 本轮是否跳过 AI 短文展示（2026-09-16，见 CLAUDE.md #67）。
@@ -633,7 +666,7 @@ namespace ToastFish.Model.PushControl
             {
                 Tcs.Task.Wait(60);   // #123：轮询间隔减半，按键后到下一题少 0~60ms 死等
                 if (Tcs.Task.IsCompleted) return Tcs.Task.Result;
-                if (RoundAbort) return strandedValue;
+                if (RoundAbort) return ABORT_SENTINEL;   // #155：中断必须与「弹窗消失/跳过」区分开
                 if (NotificationForm.HasAnyLivePopup) seenPopup = true;
                 else if (seenPopup) return strandedValue;
             }
@@ -842,6 +875,7 @@ namespace ToastFish.Model.PushControl
             //   第一段弹窗只有单词+音标；按 1/2 → 展开完整释义、再按一次（两次按键都计分）；
             //   按 3/4 → 直接过关，下一张单词窗弹出时在它上方浮 3 秒「单词+释义」。
             bool recallMode = Select.RECALL_MODE != 0;
+            if (RoundAbort) return ABORT_SENTINEL;   // #155：上一刻已被要求中断，别再弹新卡
 
             while (true)
             {
@@ -880,8 +914,10 @@ namespace ToastFish.Model.PushControl
                 catch (Exception e)
                 {
                     Debug.WriteLine(e.Message);
-                    return -1;
+                    return ABORT_SENTINEL;   // #155：异常按中断处理，不弹「卡题出错」框
                 }
+
+                if (answer == ABORT_SENTINEL) return ABORT_SENTINEL;   // #155：Alt+Q 中断，立刻收手
 
                 if (answer == 0)
                 {
@@ -904,7 +940,14 @@ namespace ToastFish.Model.PushControl
                         catch (Exception e)
                         {
                             Debug.WriteLine(e.Message);
-                            return ScoreOfAnswer(answer);
+                            card.updateCard(ScoreOfAnswer(answer));
+                            return ABORT_SENTINEL;
+                        }
+                        if (answer2 == ABORT_SENTINEL)
+                        {
+                            // #155：第二阶段被中断 —— 第一下已经按过 1/2，先把那次评分记下，再退出本轮
+                            card.updateCard(ScoreOfAnswer(answer));
+                            return ABORT_SENTINEL;
                         }
                         if (answer2 == 0) PlayWordSoundNow(word_save_name, word_pron, CurrentWord.headWord);
                     }
@@ -935,6 +978,7 @@ namespace ToastFish.Model.PushControl
             _pendingPeekRect = System.Drawing.Rectangle.Empty;
 
             IsLearningActive = true;
+            ResetPreFetchState();   // #155：清空上一轮迟到的预生成结果，防止串轮
 
             RoundAbort = false;
             try
@@ -1007,9 +1051,9 @@ namespace ToastFish.Model.PushControl
                 // Cardstatus cardstatus, int numNewCards, int numLearingCards, int numReviewedCards)
                 TryEnterRoundShow(roundShows, newCardi.word.wordRank);
                 Score = pushWords.pushCard(newCardi, newCardi.status, NewCardLst.Count, LearningCardLst.Count, ReviewedCardLst.Count);
-                if (Score == -1)
+                if (Score == ABORT_SENTINEL || Score == -1)
                 {
-                    MessageBox.Show("卡题出错！");
+                    if (Score == -1) MessageBox.Show("卡题出错！");
                     return;
                 }
                 NewCardLst.RemoveAt(0);
@@ -1044,9 +1088,9 @@ namespace ToastFish.Model.PushControl
                         continue;
                     }
                     Score = pushWords.pushCard(Cardj, Cardj.status, NewCardLst.Count, LearningCardLst.Count, ReviewedCardLst.Count);
-                    if (Score == -1)
+                    if (Score == ABORT_SENTINEL || Score == -1)
                     {
-                        MessageBox.Show("卡题出错！");
+                        if (Score == -1) MessageBox.Show("卡题出错！");
                         return;
                     }
                     Cardj.updateCard(Score);
@@ -1096,14 +1140,17 @@ namespace ToastFish.Model.PushControl
                     if (doTransPrefetch)
                     {
                         // 考研：Part C 英译汉（#146 英语二形态：一段 140~170 词，整段译成中文）
+                        int preFetchEpoch = _preFetchEpoch;   // #155：记下本轮 epoch，迟到的结果别写进新一轮
                         var transTask = new Task(() =>
                         {
                             try
                             {
                                 Model.Ai.TransPassage tr; string terr;
                                 bool ok = Model.Ai.EssayGenerator.TryGenerateTrans(hws, out tr, out terr);
+                                if (preFetchEpoch != _preFetchEpoch) return;
                                 lock (_essayPreFetchLock)
                                 {
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     _transPreFetchResult = ok ? tr : null;
                                     _transPreFetchWords = ok ? captureWords : null;
                                     _transPreFetchError = ok ? null : terr;
@@ -1114,13 +1161,15 @@ namespace ToastFish.Model.PushControl
                                         ? ("OK en=" + (tr.En != null ? tr.En.Length : 0) + "chars points=" + (tr.Points != null ? tr.Points.Count : 0))
                                         : ("FAIL err=" + (terr ?? "null") + " diag=" + (Model.Ai.EssayGenerator.LiveDiag ?? "null"))) + "\n"); } catch { }
                                 // 生成成功 → 清空累积新词；失败/超时保留，下轮继续累加
-                                if (ok) Select.ClearPendingEssayWords();
+                                if (ok && preFetchEpoch == _preFetchEpoch) Select.ClearPendingEssayWords();
                             }
                             catch (Exception ex)
                             {
                                 Debug.WriteLine("AI 英译汉预生成异常: " + ex.Message);
+                                if (preFetchEpoch != _preFetchEpoch) return;
                                 lock (_essayPreFetchLock)
                                 {
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     _transPreFetchResult = null; _transPreFetchWords = null;
                                     _transPreFetchError = ex.Message;
                                 }
@@ -1135,26 +1184,31 @@ namespace ToastFish.Model.PushControl
                         if (kaoyan)
                         {
                             // 考研：20空四选一（考研英语一完形填空真实题型）
+                            int preFetchEpoch = _preFetchEpoch;   // #155
                             var cloze4Task = new Task(() =>
                             {
                                 try
                                 {
                                     Model.Ai.Cloze4Result cr; string cerr;
                                     bool ok = Model.Ai.EssayGenerator.TryGenerateCloze4Choice(hws, out cr, out cerr);
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     lock (_essayPreFetchLock)
                                     {
+                                        if (preFetchEpoch != _preFetchEpoch) return;
                                         _cloze4PreFetchResult = ok ? cr : null;
                                         _cloze4PreFetchWords = ok ? captureWords : null;
                                         if (!ok) _cloze4PreFetchError = cerr;
                                     }
                                     // 生成成功 → 清空累积新词；失败/超时保留，下轮继续累加（2026-09-16）
-                                    if (ok) Select.ClearPendingEssayWords();
+                                    if (ok && preFetchEpoch == _preFetchEpoch) Select.ClearPendingEssayWords();
                                 }
                                 catch (Exception ex)
                                 {
                                     Debug.WriteLine("AI 20空四选一预生成异常: " + ex.Message);
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     lock (_essayPreFetchLock)
                                     {
+                                        if (preFetchEpoch != _preFetchEpoch) return;
                                         _cloze4PreFetchResult = null; _cloze4PreFetchWords = null;
                                         _cloze4PreFetchError = ex.Message;
                                     }
@@ -1166,26 +1220,31 @@ namespace ToastFish.Model.PushControl
                         else
                         {
                             // 非考研：15选10
+                            int preFetchEpoch = _preFetchEpoch;   // #155
                             var clozeTask = new Task(() =>
                             {
                                 try
                                 {
                                     Model.Ai.ClozeResult cr; string cerr;
                                     bool ok = Model.Ai.EssayGenerator.TryGenerateCloze(hws, Select.TABLE_NAME, out cr, out cerr);
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     lock (_essayPreFetchLock)
                                     {
+                                        if (preFetchEpoch != _preFetchEpoch) return;
                                         _clozePreFetchResult = ok ? cr : null;
                                         _clozePreFetchWords = ok ? captureWords : null;
                                         if (!ok) _clozePreFetchError = cerr;
                                     }
                                     // 生成成功 → 清空累积新词；失败/超时保留，下轮继续累加（2026-09-16）
-                                    if (ok) Select.ClearPendingEssayWords();
+                                    if (ok && preFetchEpoch == _preFetchEpoch) Select.ClearPendingEssayWords();
                                 }
                                 catch (Exception ex)
                                 {
                                     Debug.WriteLine("AI 完形填空预生成异常: " + ex.Message);
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     lock (_essayPreFetchLock)
                                     {
+                                        if (preFetchEpoch != _preFetchEpoch) return;
                                         _clozePreFetchResult = null; _clozePreFetchWords = null;
                                         _clozePreFetchError = ex.Message;
                                     }
@@ -1197,6 +1256,7 @@ namespace ToastFish.Model.PushControl
                     }
                     else
                     {
+                        int preFetchEpoch = _preFetchEpoch;   // #155
                         var fetchTask = new Task(() =>
                         {
                             try
@@ -1204,6 +1264,7 @@ namespace ToastFish.Model.PushControl
                                 Model.Ai.EssayResult result;
                                 string error;
                                 bool ok = Model.Ai.EssayGenerator.TryGenerate(hws, Select.TABLE_NAME, out result, out error);
+                                if (preFetchEpoch != _preFetchEpoch) return;
                                 string diag = ok
                                     ? ("OK en=" + (result.EssayEN != null ? result.EssayEN.Length + "chars" : "null") + " q=" + result.Questions.Count)
                                     : ("FAIL err=" + (error ?? "null") + " diag=" + (Model.Ai.EssayGenerator.LiveDiag ?? "null"));
@@ -1212,6 +1273,7 @@ namespace ToastFish.Model.PushControl
                                     DateTime.Now + " GEN " + diag + "\n"); } catch { }
                                 lock (_essayPreFetchLock)
                                 {
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     _essayPreFetchResult = new EssayPreFetchResult
                                     {
                                         Success = ok,
@@ -1221,13 +1283,15 @@ namespace ToastFish.Model.PushControl
                                     };
                                 }
                                 // 生成成功 → 清空累积新词；失败/超时保留，下轮继续累加（2026-09-16）
-                                if (ok) Select.ClearPendingEssayWords();
+                                if (ok && preFetchEpoch == _preFetchEpoch) Select.ClearPendingEssayWords();
                             }
                             catch (Exception ex)
                             {
                                 Debug.WriteLine("AI 短文预生成异常: " + ex.Message);
+                                if (preFetchEpoch != _preFetchEpoch) return;
                                 lock (_essayPreFetchLock)
                                 {
+                                    if (preFetchEpoch != _preFetchEpoch) return;
                                     _essayPreFetchResult = new EssayPreFetchResult
                                     {
                                         Success = false,
@@ -1250,9 +1314,9 @@ namespace ToastFish.Model.PushControl
                 // Cardstatus cardstatus, int numNewCards, int numLearingCards, int numReviewedCards)
                 TryEnterRoundShow(roundShows, newCardi.word.wordRank);
                 Score = pushWords.pushCard(newCardi, newCardi.status, NewCardLst.Count, LearningCardLst.Count, ReviewedCardLst.Count);
-                if (Score == -1)
+                if (Score == ABORT_SENTINEL || Score == -1)
                 {
-                    MessageBox.Show("卡题出错！");
+                    if (Score == -1) MessageBox.Show("卡题出错！");
                     return;
                 }
                 ReviewedCardLst.RemoveAt(0);
@@ -1287,9 +1351,9 @@ namespace ToastFish.Model.PushControl
                         continue;
                     }
                     Score = pushWords.pushCard(Cardj, Cardj.status, NewCardLst.Count, LearningCardLst.Count, ReviewedCardLst.Count);
-                    if (Score == -1)
+                    if (Score == ABORT_SENTINEL || Score == -1)
                     {
-                        MessageBox.Show("卡题出错！");
+                        if (Score == -1) MessageBox.Show("卡题出错！");
                         return;
                     }
                     Cardj.updateCard(Score);
@@ -1321,9 +1385,9 @@ namespace ToastFish.Model.PushControl
                     continue;
                 }
                 Score = pushWords.pushCard(Cardj, Cardj.status, NewCardLst.Count, LearningCardLst.Count, ReviewedCardLst.Count);
-                if (Score == -1)
+                if (Score == ABORT_SENTINEL || Score == -1)
                 {
-                    MessageBox.Show("卡题出错！");
+                    if (Score == -1) MessageBox.Show("卡题出错！");
                     return;
                 }
                 Cardj.updateCard(Score);
@@ -1472,6 +1536,7 @@ namespace ToastFish.Model.PushControl
             Debug.WriteLine($"开始背单词 @{DateTime.Now}");
             while (CopyList.Count != 0)
             {
+                if (RoundAbort) return;   // #155：Alt+Q 中断后立刻退出，别把剩余词全标已学
                 if (pushWords.WORD_CURRENT_STATUS != 3)
                     CurrentWord = CopyList[0];// GetRandomWord(CopyList);
                 pushWords.PushOneWord(CurrentWord);
@@ -1490,6 +1555,7 @@ namespace ToastFish.Model.PushControl
                         Debug.WriteLine(e.Message);
                         return;
                     }
+                    if (result == ABORT_SENTINEL) return;   // #155：中断不再被当成「记住了」
                     if (result == 0)
                     {
                         pushWords.WORD_CURRENT_STATUS = 1;
@@ -1590,6 +1656,7 @@ namespace ToastFish.Model.PushControl
 
             while (TestList.Count != 0)
             {
+                if (RoundAbort) break;   // #155：Alt+Q 中断随机测试
                 // // History.Clear()
                 Thread.Sleep(QUIZ_GAP_MS);
                 CurrentWord = GetRandomWord(TestList);
@@ -1613,7 +1680,13 @@ namespace ToastFish.Model.PushControl
                         QUESTION_CURRENT_STATUS = 0;
                     else if (task.Result == -1)
                         QUESTION_CURRENT_STATUS = -1;
+                    else if (task.Result == ABORT_SENTINEL)
+                    {
+                        QUESTION_CURRENT_STATUS = ABORT_SENTINEL;
+                        break;
+                    }
                 }
+                if (QUESTION_CURRENT_STATUS == ABORT_SENTINEL) break;   // #155：别在 -1/中断时空转
 
                 if (QUESTION_CURRENT_STATUS == 1)
                 {
@@ -1764,6 +1837,7 @@ namespace ToastFish.Model.PushControl
             Debug.WriteLine($"开始翻译选择 @{DateTime.Now}");
             while (CopyList.Count != 0)
             {
+                if (RoundAbort) return;   // #155：Alt+Q 中断，立刻停止出题
                 // // History.Clear()
                 Thread.Sleep(QUIZ_GAP_MS);   // #123：原来每题先干等 0.5 秒
                 CurrentWord = CopyList[0];
@@ -1772,7 +1846,9 @@ namespace ToastFish.Model.PushControl
                 // 不新增题量、不额外停顿，所以一轮的总长度不变；答错同样重排到队尾（与三选一一致）。
                 if (CanSpell(CurrentWord) && new SafeRandom().Next(2) == 0)
                 {
-                    if (PushWaitSpellQuestion(CurrentWord))
+                    bool spellOk = PushWaitSpellQuestion(CurrentWord);
+                    if (RoundAbort) return;   // #155：中断后别弹「错误 正确答案」
+                    if (spellOk)
                     {
                         CopyList.RemoveAt(0);
                         Thread.Sleep(QUIZ_RIGHT_GAP_MS);
@@ -1802,6 +1878,7 @@ namespace ToastFish.Model.PushControl
                 }
 
                 bool result = PushWaitTransQuestion(CurrentWord, rndWords[0].headWord, rndWords[1].headWord);
+                if (RoundAbort) return;   // #155：中断后别弹错误提示/重排
                 if (result)
                 {
                     CopyList.RemoveAt(0);
@@ -1829,6 +1906,7 @@ namespace ToastFish.Model.PushControl
             Debug.WriteLine($"开始填空 @{DateTime.Now}");
             while (CopyList.Count != 0)
             {
+                if (RoundAbort) return;   // #155：Alt+Q 中断，立刻停止填空题
                 // // History.Clear()
                 //CurrentWord = GetRandomWord(CopyList);
                 CurrentWord = CopyList[0];
@@ -1836,6 +1914,7 @@ namespace ToastFish.Model.PushControl
                 // #123：这里原本还调了一次 PushOneQuestion，而 PushWaitFillQuestion 内部又调一次，
                 // 等于同一道题连推两个弹窗（第一个刚显示就被下一个顶掉，肉眼看到闪一下）。
                 bool isFinished = PushWaitFillQuestion(CurrentWord);
+                if (RoundAbort) return;   // #155：中断后别弹错误提示/重排
 
                 if (isFinished)
                 {
@@ -2142,9 +2221,9 @@ namespace ToastFish.Model.PushControl
                         }
                         return;
                     }
-                    // 英译汉失败 → fall through 到例句串读
+                    // 英译汉失败 → fall through 到例句串读；绝不能掉进下面的 essay 分支
                 }
-                if (useCloze)
+                else if (useCloze)
                 {
                     bool _kaoyan = Select.TABLE_NAME.StartsWith("KaoYan");
                     if (_kaoyan)
@@ -2576,6 +2655,18 @@ namespace ToastFish.Model.PushControl
             if (TestMode) return; // 测试模式：事务会回滚，跳过 SM2 反馈避免多连接写 WAL 冲突
             if (essayWords == null || essayWords.Count == 0) return;
 
+            // #155：反馈回写前先读库拿最新词条（含本轮刚写入的 status/interval/lastScore）。
+            // 旧实现拿轮初的 Word 快照 new Card(w) 再整行 updateCardDateBase 回写，
+            // 会把本轮已学成 Step1/Step2/Reviewed 的词打回 New，学习结果被覆盖。
+            Select updateSelect = new Select();
+            updateSelect.SelectWordList();
+            var freshMap = new Dictionary<int, Word>();
+            if (updateSelect.AllWordList != null)
+            {
+                foreach (var fw in updateSelect.AllWordList)
+                    if (fw != null && !freshMap.ContainsKey(fw.wordRank)) freshMap[fw.wordRank] = fw;
+            }
+
             var cardMap = new Dictionary<int, Card>();
             if (finishedCards != null)
             {
@@ -2590,19 +2681,23 @@ namespace ToastFish.Model.PushControl
 
             foreach (var w in essayWords)
             {
+                Word fresh;
+                if (!freshMap.TryGetValue(w.wordRank, out fresh))
+                {
+                    // 词不在当前词库（中途切书/旧记录）：不拿旧快照乱写
+                    continue;
+                }
                 double diff = cardMap.ContainsKey(w.wordRank)
                     ? Math.Max(0.01, Math.Min(0.99, cardMap[w.wordRank].difficulty))
-                    : Math.Max(0.01, Math.Min(0.99, w.difficulty));
+                    : Math.Max(0.01, Math.Min(0.99, fresh.difficulty));
                 double s = Sigmoid((diff - 0.25) * 10.0);
                 double score = isGood
                     ? Math.Max(0.4, Math.Min(1.0, 0.77 + s * 0.18))
                     : Math.Max(0.4, Math.Min(1.0, 0.73 - s * 0.18));
-                Card c2 = new Card(w); c2.updateCard(score); updatedCards.Add(c2);
+                Card c2 = new Card(fresh); c2.updateCard(score); updatedCards.Add(c2);
             }
 
-            Select updateSelect = new Select();
-            updateSelect.SelectWordList();
-            updateSelect.updateCardDateBase(updatedCards);
+            if (updatedCards.Count > 0) updateSelect.updateCardDateBase(updatedCards);
 
             if (isGood)
                 ToastBridge.ShowMessage("ToastFish", "阅读完成 ✓  本轮 " + essayWords.Count + " 个词的掌握度已自动提升", 4000);
@@ -2628,6 +2723,38 @@ namespace ToastFish.Model.PushControl
                 return;
             }
 
+            // #155：完形填空的空位大多不是目标词（prompt 明确允许用任意词挖空），
+            // 所以不能把 answers 里的单词直接当成目标词归因：先按词形把答案匹配回本轮目标词，
+            // 只给匹配上的目标词加分/降级，非目标答案既不奖励也不惩罚。
+            Select updateSelect = new Select();
+            updateSelect.SelectWordList();
+            var freshMap = new Dictionary<int, Word>();
+            if (updateSelect.AllWordList != null)
+            {
+                foreach (var fw in updateSelect.AllWordList)
+                    if (fw != null && !freshMap.ContainsKey(fw.wordRank)) freshMap[fw.wordRank] = fw;
+            }
+
+            var targetRight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var targetWrong = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (clozeWords != null)
+            {
+                foreach (var w in clozeWords)
+                {
+                    string head = (w.headWord ?? "").Trim();
+                    if (head.Length == 0) continue;
+                    if (right.Any(ans => WordFormMatcher.WordMatch(head, ans))) targetRight.Add(head);
+                    if (wrong.Any(ans => WordFormMatcher.WordMatch(head, ans))) targetWrong.Add(head);
+                }
+            }
+            targetRight.ExceptWith(targetWrong);
+            // 一个目标词都没匹配上：说明这篇填空基本没考到目标词，退回整篇统一分（与阅读理解一致）
+            if (targetRight.Count == 0 && targetWrong.Count == 0)
+            {
+                ApplyEssaySM2Feedback(clozeWords, finishedCards, attempted, correct);
+                return;
+            }
+
             var cardMap = new Dictionary<int, Card>();
             if (finishedCards != null)
             {
@@ -2642,20 +2769,19 @@ namespace ToastFish.Model.PushControl
                 foreach (var w in clozeWords)
                 {
                     string head = (w.headWord ?? "").Trim();
-                    // 只给答对的词加分；答错的词交给 PenalizeWrongWords 直接降级，避免同一个词被两套规则拉扯
-                    if (head.Length == 0 || !right.Contains(head)) continue;
+                    if (head.Length == 0 || !targetRight.Contains(head)) continue;
+                    Word fresh;
+                    if (!freshMap.TryGetValue(w.wordRank, out fresh)) continue;
                     double diff = cardMap.ContainsKey(w.wordRank)
                         ? Math.Max(0.01, Math.Min(0.99, cardMap[w.wordRank].difficulty))
-                        : Math.Max(0.01, Math.Min(0.99, w.difficulty));
+                        : Math.Max(0.01, Math.Min(0.99, fresh.difficulty));
                     double sc = EssayGoodScore(diff);
-                    Card c2 = new Card(w); c2.updateCard(sc); updatedCards.Add(c2);
+                    Card c2 = new Card(fresh); c2.updateCard(sc); updatedCards.Add(c2);
                 }
             }
 
-            Select updateSelect = new Select();
-            updateSelect.SelectWordList();
             if (updatedCards.Count > 0) updateSelect.updateCardDateBase(updatedCards);
-            int penalized = updateSelect.PenalizeWrongWords(wrong);
+            int penalized = targetWrong.Count > 0 ? updateSelect.PenalizeWrongWords(targetWrong) : 0;
             updateSelect.SyncCountTable();
 
             string msg = "完形填空 " + correct + "/" + attempted;

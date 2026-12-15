@@ -2553,6 +2553,7 @@ const PageEssays = {
     // 把一篇短文（原文+翻译+题目选项+错误数+正确答案）打包成可询问 AI 的纯文本
     const buildEssayPrompt = (log) => {
       const cloze = isClozeQ(log.questions)
+      const trans = isTransQ(log.questions)
       const attempted = log.attempted || 0
       const correct = log.correct || 0
       const wrong = Math.max(0, attempted - correct)
@@ -2571,7 +2572,13 @@ const PageEssays = {
       }
       lines.push('')
       lines.push('—— 测验结果 ——')
-      lines.push('共作答 ' + attempted + ' 题，答对 ' + correct + ' 题，答错 ' + wrong + ' 题。')
+      if (trans) {
+        const ts = transScore(log)
+        lines.push('英译汉整段翻译（无选项，按采分点评分，满分 10 分，6 分算过）：' +
+          (ts >= 0 ? '得分 ' + ts + '/10' + (ts >= 6 ? '，已译对。' : '，未译对。') : '未作答或未评分。'))
+      } else {
+        lines.push('共作答 ' + attempted + ' 题，答对 ' + correct + ' 题，答错 ' + wrong + ' 题。')
+      }
       // 逐题作答（2026-10-28）：列出错题编号，并在各题选项后标「我选了」
       const wrongIdxs = answersOf(log).filter(a =>
         a.pick !== '' && a.pick !== null && a.pick !== undefined && !a.ok).map(a => a.i)
@@ -2579,7 +2586,7 @@ const PageEssays = {
         const prefix = (cloze || isCloze4Q(log.questions)) ? '空' : 'Q'
         lines.push('错题：' + wrongIdxs.map(i => prefix + i).join('、'))
       }
-      if (answersOf(log).length) lines.push('（每题选项后标了「我选了 …」，请据此讲我为什么错）')
+      if (!trans && answersOf(log).length) lines.push('（每题选项后标了「我选了 …」，请据此讲我为什么错）')
       lines.push('')
       if (cloze) {
         lines.push('—— 15选10 完形填空：候选词 ——')
@@ -2643,10 +2650,17 @@ const PageEssays = {
         })
       }
       lines.push('—— 请 AI 分析 ——')
-      lines.push('请帮我复盘这篇英语阅读练习：')
-      lines.push('1. 逐题讲解正确答案的定位依据和解题思路；')
-      lines.push('2. 归纳文中值得积累的重点词汇、短语和长难句；')
-      lines.push('3. 结合作答情况分析我的薄弱环节，给出针对性提升建议。')
+      if (trans) {
+        lines.push('请帮我复盘这篇英译汉练习（整段翻译，无选项，按采分点评分）：')
+        lines.push('1. 按采分点逐条对照原文、我的译文和参考译文，指出漏译、误译和句法理解错误，并说明每处应如何修改；')
+        lines.push('2. 归纳文中值得积累的重点词汇、短语和长难句；')
+        lines.push('3. 结合作答情况分析我的薄弱环节，给出针对性提升建议。')
+      } else {
+        lines.push('请帮我复盘这篇英语阅读练习：')
+        lines.push('1. 逐题讲解正确答案的定位依据和解题思路；')
+        lines.push('2. 归纳文中值得积累的重点词汇、短语和长难句；')
+        lines.push('3. 结合作答情况分析我的薄弱环节，给出针对性提升建议。')
+      }
       return lines.join('\n')
     }
 

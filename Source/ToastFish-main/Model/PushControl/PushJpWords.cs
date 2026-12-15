@@ -4,7 +4,6 @@ using ToastFish.Model.SqliteControl;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using Microsoft.Toolkit.Uwp.Notifications;
 using System.Speech.Synthesis;
 using System.Threading;
 using ToastFish.Model.Log;
@@ -33,31 +32,25 @@ namespace ToastFish.Model.PushControl
             return "";
         }
 
+        /// <summary>#155：日语单词弹窗从已废弃的 UWP Toast 迁到应用内 WinForms 弹窗。</summary>
         public void PushOneWord(JpWord CurrentWord)
         {
-            ToastNotificationManagerCompat.History.Clear();
             string OneLine = CurrentWord.headWord + "  (" + CurrentWord.hiragana + ")";
             if (CurrentWord.Phone != -1)
                 OneLine += "  重音：" + CurrentWord.Phone.ToString();
-            OneLine += "\n" + CurrentWord.tranCN;
-            try {
-    new ToastContentBuilder()
-    .AddText(OneLine)
-    .AddText(CurrentWord.pos)
-        .AddButton(new ToastButton()
-    .SetContent("记住了！")
-    .AddArgument("action", "succeed")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("暂时跳过..")
-    .AddArgument("action", "fail")
-    .SetBackgroundActivation())
-        .AddButton(new ToastButton()
-    .SetContent("发音")
-    .AddArgument("action", "voice")
-    .SetBackgroundActivation())
-    .Show();
-            } catch { }
+            string posTran = string.IsNullOrEmpty(CurrentWord.pos)
+                ? CurrentWord.tranCN
+                : CurrentWord.tranCN + "  " + CurrentWord.pos;
+            string displayText = OneLine + "‖‖" + posTran + "‖‖‖‖";
+            NotificationForm.ShowWordPopup(
+                displayText + "‖‖",
+                new[] { "记住了！", "暂时跳过..", "发音" },
+                answerIdx =>
+                {
+                    if (answerIdx >= 0 && answerIdx <= 2)
+                        HotKeytObservable.raiseEvent((answerIdx + 1).ToString());
+                },
+                NotificationForm.TIMEOUT_WORD);
         }
 
         public void PushOneTransQuestion(JpWord CurrentWord, string B, string C)
@@ -133,6 +126,7 @@ namespace ToastFish.Model.PushControl
             JpWord CurrentWord = new JpWord();
             while (CopyList.Count != 0)
             {
+                if (PushWords.RoundAbort) return;   // #155：Alt+Q 中断
                 if (pushJpWords.WORD_CURRENT_STATUS != 3)
                     CurrentWord = pushJpWords.GetRandomWord(CopyList);
                 pushJpWords.PushOneWord(CurrentWord);
@@ -140,16 +134,17 @@ namespace ToastFish.Model.PushControl
                 pushJpWords.WORD_CURRENT_STATUS = 2;
                 while (pushJpWords.WORD_CURRENT_STATUS == 2)
                 {
-                    var task = pushJpWords.ProcessToastNotificationRecitation();
-                    if (task.Result == 0)
+                    int rst = pushJpWords.ProcessToastNotificationRecitation().Result;
+                    if (rst == ABORT_SENTINEL) return;   // #155：中断哨兵
+                    if (rst == 0)
                     {
                         pushJpWords.WORD_CURRENT_STATUS = 1;
                     }
-                    else if (task.Result == 1)
+                    else if (rst == 1)
                     {
                         pushJpWords.WORD_CURRENT_STATUS = 0;
                     }
-                    else if (task.Result == 2)
+                    else if (rst == 2)
                     {
                         pushJpWords.WORD_CURRENT_STATUS = 3;
                         SpeechSynthesizer synth = new SpeechSynthesizer();
@@ -164,6 +159,7 @@ namespace ToastFish.Model.PushControl
                         synth.SpeakAsync(CurrentWord.hiragana);
                     }
                 }
+                if (PushWords.RoundAbort) return;
                 if (pushJpWords.WORD_CURRENT_STATUS == 1)
                 {
                     if (ImportFlag == false)
@@ -173,14 +169,20 @@ namespace ToastFish.Model.PushControl
                     }
                     CopyList.Remove(CurrentWord);
                 }
+                else if (pushJpWords.WORD_CURRENT_STATUS == 0)
+                {
+                    // #155：旧版「暂时跳过」不移出 CopyList，词少时会无限原地打转；跳过就该离开本轮
+                    CopyList.Remove(CurrentWord);
+                }
             }
             pushJpWords.PushMessage("背完了！接下来开始测验！");
             Thread.Sleep(3000);
+            if (PushWords.RoundAbort) return;
 
 
             while (RandomList.Count != 0)
             {
-                ToastNotificationManagerCompat.History.Clear();
+                if (PushWords.RoundAbort) return;
                 Thread.Sleep(500);
                 CurrentWord = pushJpWords.GetRandomWord(RandomList);
                 // #107（3.4.4）：干扰词排除同义词，避免题目出现两个正确答案
@@ -196,14 +198,16 @@ namespace ToastFish.Model.PushControl
                 pushJpWords.QUESTION_CURRENT_STATUS = 2;
                 while (pushJpWords.QUESTION_CURRENT_STATUS == 2)
                 {
-                    var task = pushJpWords.ProcessToastNotificationQuestion();
-                    if (task.Result == 1)
+                    int rst = pushJpWords.ProcessToastNotificationQuestion().Result;
+                    if (rst == ABORT_SENTINEL) return;   // #155：中断哨兵
+                    if (rst == 1)
                         pushJpWords.QUESTION_CURRENT_STATUS = 1;
-                    else if (task.Result == 0)
+                    else if (rst == 0)
                         pushJpWords.QUESTION_CURRENT_STATUS = 0;
-                    else if (task.Result == -1)
+                    else if (rst == -1)
                         pushJpWords.QUESTION_CURRENT_STATUS = -1;
                 }
+                if (PushWords.RoundAbort) return;
 
                 if (pushJpWords.QUESTION_CURRENT_STATUS == 1)
                 {
@@ -216,9 +220,13 @@ namespace ToastFish.Model.PushControl
                     ToastBridge.ShowMessage("ToastFish", "错误 正确答案：" + pushJpWords.AnswerDict[pushJpWords.QUESTION_CURRENT_RIGHT_ANSWER.ToString()] + '.' + CurrentWord.headWord, 3000);
                     Thread.Sleep(3000);
                 }
+                else if (pushJpWords.QUESTION_CURRENT_STATUS == -1)
+                {
+                    // #155：弹窗人间蒸发/超时被跳过时如果什么都不做，会无限重出同一题
+                    RandomList.Remove(CurrentWord);
+                }
             }
 
-            ToastNotificationManagerCompat.History.Clear();
             pushJpWords.PushMessage("结束了！恭喜！");
             }
             finally { IsLearningActive = false; }
@@ -256,7 +264,7 @@ namespace ToastFish.Model.PushControl
 
             while (TestList.Count != 0)
             {
-                ToastNotificationManagerCompat.History.Clear();
+                if (PushWords.RoundAbort) break;   // #155：Alt+Q 中断
                 Thread.Sleep(500);
                 CurrentWord = pushJpWords.GetRandomWord(TestList);
                 // #107（3.4.4）：干扰词排除同义词，避免题目出现两个正确答案
@@ -272,14 +280,16 @@ namespace ToastFish.Model.PushControl
                 pushJpWords.QUESTION_CURRENT_STATUS = 2;
                 while (pushJpWords.QUESTION_CURRENT_STATUS == 2)
                 {
-                    var task = pushJpWords.ProcessToastNotificationQuestion();
-                    if (task.Result == 1)
+                    int rst = pushJpWords.ProcessToastNotificationQuestion().Result;
+                    if (rst == ABORT_SENTINEL) return;   // #155：中断哨兵
+                    if (rst == 1)
                         pushJpWords.QUESTION_CURRENT_STATUS = 1;
-                    else if (task.Result == 0)
+                    else if (rst == 0)
                         pushJpWords.QUESTION_CURRENT_STATUS = 0;
-                    else if (task.Result == -1)
+                    else if (rst == -1)
                         pushJpWords.QUESTION_CURRENT_STATUS = -1;
                 }
+                if (PushWords.RoundAbort) break;
 
                 if (pushJpWords.QUESTION_CURRENT_STATUS == 1)
                 {
@@ -292,8 +302,11 @@ namespace ToastFish.Model.PushControl
                     ToastBridge.ShowMessage("ToastFish", "错误 正确答案：" + pushJpWords.AnswerDict[pushJpWords.QUESTION_CURRENT_RIGHT_ANSWER.ToString()] + '.' + CurrentWord.headWord, 3000);
                     Thread.Sleep(3000);
                 }
+                else if (pushJpWords.QUESTION_CURRENT_STATUS == -1)
+                {
+                    TestList.Remove(CurrentWord);   // #155：跳过，别让同一题无限重出
+                }
             }
-            ToastNotificationManagerCompat.History.Clear();
             pushJpWords.PushMessage("结束了！恭喜！");
             }
             finally { IsLearningActive = false; }

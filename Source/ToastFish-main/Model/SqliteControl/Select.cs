@@ -70,6 +70,8 @@ namespace ToastFish.Model.SqliteControl
         {
             try
             {
+                // #155：Goin 没有 status 概念（恒为 0），用 status!=0 统计会把学习进度清 0
+                if (TABLE_NAME == "Goin") return;
                 SQLiteCommand cmd = DataBase.CreateCommand();
                 cmd.CommandText = $"UPDATE Count SET current = (SELECT COUNT(*) FROM [{TABLE_NAME}] WHERE status != 0), number = (SELECT COUNT(*) FROM [{TABLE_NAME}]) WHERE bookName = '{TABLE_NAME}'";
                 cmd.ExecuteNonQuery();
@@ -95,6 +97,8 @@ namespace ToastFish.Model.SqliteControl
         /// 
         public void UpdateTableCount()
         {
+            // #155：Goin 的 Count.current 是「顺序学习到第几个」，不能按 status!=0 重算
+            if (TABLE_NAME == "Goin") return;
             String cmdtext = $"Select status from {TABLE_NAME}";
             SQLiteCommand Update = DataBase.CreateCommand();
             Update.CommandText = cmdtext;
@@ -131,7 +135,10 @@ namespace ToastFish.Model.SqliteControl
                 {
                     int Count = OneCount.current + 1;
                     if (OneCount.bookName == "Goin")
-                        Count %= 104;
+                    {
+                        // #155：原来 Count %= 104 会把学完 104 个后的进度绕回 0；保留 104
+                        if (Count > 104) Count = 104;
+                    }
                     SQLiteCommand Update = DataBase.CreateCommand();
                     Update.CommandText = "UPDATE Count SET current = " + Count.ToString() + " WHERE bookName = '" + TABLE_NAME + "'";
                     Update.ExecuteNonQuery();
@@ -440,7 +447,7 @@ namespace ToastFish.Model.SqliteControl
                     int status = 0;
                     using (var q = DataBase.CreateCommand())
                     {
-                        q.CommandText = $"SELECT daysBetweenReviews, status FROM [{tbl}] WHERE headWord = @h LIMIT 1";
+                        q.CommandText = $"SELECT daysBetweenReviews, status FROM [{tbl}] WHERE headWord = @h COLLATE NOCASE LIMIT 1";
                         q.Parameters.AddWithValue("@h", head);
                         using (var dr = q.ExecuteReader())
                         {
@@ -472,7 +479,7 @@ namespace ToastFish.Model.SqliteControl
                     {
                         u.CommandText = $"UPDATE [{tbl}] SET lastScore = 0.6, daysBetweenReviews = @d" +
                                         (hasDue ? ", dateLearingDue = @due" : "") +
-                                        " WHERE headWord = @h";
+                                        " WHERE headWord = @h COLLATE NOCASE";
                         u.Parameters.AddWithValue("@d", newDays);
                         if (hasDue) u.Parameters.AddWithValue("@due", due);
                         u.Parameters.AddWithValue("@h", head);
@@ -1085,7 +1092,8 @@ namespace ToastFish.Model.SqliteControl
         public List<GoinWord> GetGainWordList()
         {
             GoinWord Temp = new GoinWord();
-            IEnumerable<GoinWord> AllGoinWordList = DataBase.Query<GoinWord>("select * from " + TABLE_NAME, Temp);
+            // #155：顺序学习依赖 wordRank 顺序，SQLite 不保证无 ORDER BY 的行序
+            IEnumerable<GoinWord> AllGoinWordList = DataBase.Query<GoinWord>("select * from " + TABLE_NAME + " order by wordRank", Temp);
             return AllGoinWordList.ToList();
         }
 
@@ -1110,17 +1118,15 @@ namespace ToastFish.Model.SqliteControl
                 return Result;
             }
 
+            // #155：原来拿 wordRank 与 1-based 索引比较，还依赖 RemoveAt 后索引前移，
+            // 可能重复选中当前词或无限重试；直接按 wordRank 排除当前词。
+            List<GoinWord> Pool = WordList.Where(w => w.wordRank != CurrentWord.wordRank).ToList();
             Random Rd = _random;
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 2 && Pool.Count > 0; i++)
             {
-                int Index = Rd.Next(WordList.Count);
-                if (CurrentWord.wordRank == Index + 1)
-                {
-                    i--;
-                    continue;
-                }
-                Result.Add(WordList[Index]);
-                WordList.RemoveAt(Index);
+                int Index = Rd.Next(Pool.Count);
+                Result.Add(Pool[Index]);
+                Pool.RemoveAt(Index);
             }
             return Result;
         }
@@ -1262,8 +1268,18 @@ namespace ToastFish.Model.SqliteControl
                             DateTime oldDate = DateTime.Now.AddDays(-3);
                             if (!string.IsNullOrEmpty(dlr))
                             {
-                                try { oldDate = DateTime.ParseExact(dlr.Substring(0, 19), "yyyy/M/d H:m:s", null); }
-                                catch { try { oldDate = DateTime.ParseExact(dlr.Substring(0, 19), "yyyy-MM-dd H:m:s", null); } catch { } }
+                                // #155：写入端 ToString("yyyy/M/d H:m:s") 无前导零，常见 16~18 字符，
+                                // 原来 Substring(0, 19) 会抛 ArgumentOutOfRangeException 被吞，oldDate 恒为 Now-3天，
+                                // 导致 (Now-oldDate).TotalDays=3 < 30，AutoCheckAndFix 永远修不到任何词。
+                                string[] fmts = new string[] {
+                                    "yyyy/M/d H:m:s", "yyyy/M/d H:mm:ss", "yyyy-M-d H:m:s", "yyyy-M-d H:mm:ss",
+                                    "yyyy-MM-dd H:m:s", "yyyy-MM-dd HH:mm:ss", "yyyy/M/d H:m", "yyyy/M/d", "yyyy-MM-dd" };
+                                DateTime parsed;
+                                if (DateTime.TryParseExact(dlr.Trim(), fmts, System.Globalization.CultureInfo.InvariantCulture,
+                                        System.Globalization.DateTimeStyles.AllowWhiteSpaces, out parsed))
+                                    oldDate = parsed;
+                                else
+                                    continue;   // 日期实在解析不了就跳过，别用 Now-3天 掩盖问题
                             }
 
                             // 【2026-09-16】只修复真正「陈旧」的词。

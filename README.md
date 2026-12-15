@@ -8,7 +8,7 @@
   <img src="docs/demo.jpg" alt="ToastFish 单词弹窗：按 Alt+Q 弹出单词，Alt+1~4 选择记忆程度" width="820">
 </p>
 
-> 当前版本 **v3.4.3** · [下载最新版](https://github.com/Zenkuetu/ToastFish/releases/latest) · [更新日志](https://github.com/Zenkuetu/ToastFish/releases) · [问题反馈](https://github.com/Zenkuetu/ToastFish/issues)
+> 当前版本 **v3.6.0** · [下载最新版](https://github.com/Zenkuetu/ToastFish/releases/latest) · [更新日志](https://github.com/Zenkuetu/ToastFish/releases) · [问题反馈](https://github.com/Zenkuetu/ToastFish/issues)
 
 ---
 
@@ -46,7 +46,7 @@
 
 **1. 下载安装包**
 
-到 [Releases](https://github.com/Zenkuetu/ToastFish/releases/latest) 下载 `ToastFish-v3.4.3-Setup.exe`（约 34 MB）。
+到 [Releases](https://github.com/Zenkuetu/ToastFish/releases/latest) 下载 `ToastFish-v3.6.0-Setup.exe`（约 34 MB）。
 
 **2. 双击安装**
 
