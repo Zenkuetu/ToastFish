@@ -28,6 +28,25 @@ $StagingDir   = Join-Path $InstallerDir "staging"
 $IssFile      = Join-Path $InstallerDir "toastfish.iss"
 $SlnFile      = Join-Path $SourceDir "ToastFish.sln"
 $CacheDir     = Join-Path $InstallerDir "cache"
+# 数据库备份模式：前缀通配也覆盖其 -wal / -shm 伴生文件
+$DbBackupPattern = "inami.db.before_*"
+
+# 枚举 staging 内的数据库备份文件（递归），供构建期清理与打包前复核使用
+function Get-StagingDbBackupFiles {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    @(Get-ChildItem -LiteralPath $ResourcesDir -Recurse -Force -File -Filter $DbBackupPattern -ErrorAction Stop)
+}
+
+# 强制断言：仍有任何数据库备份文件即抛错，阻止继续打包
+function Assert-NoStagingDbBackups {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    $leftoverDbBackups = @(Get-StagingDbBackupFiles -ResourcesDir $ResourcesDir)
+    if ($leftoverDbBackups.Count -gt 0) {
+        Write-Host "❌ staging 仍残留数据库备份，已阻止 ISCC 打包：" -ForegroundColor Red
+        $leftoverDbBackups | ForEach-Object { Write-Host "   $($_.FullName)" -ForegroundColor Red }
+        throw "staging 仍残留 $($leftoverDbBackups.Count) 个 inami.db.before_* 数据库备份（含 -wal/-shm），终止 ISCC 打包。"
+    }
+}
 
 # ---- 前置检查 ----
 foreach ($p in @($SourceDir, $RunDir, $ToolsDir, $IssFile, $SlnFile)) {
@@ -198,6 +217,11 @@ $resDir = "$StagingDir\Resources"
     Remove-Item "$resDir\$_" -Force -ErrorAction SilentlyContinue
 }
 
+# 递归清理从真实 Resources 复制进 staging 的数据库备份（inami.db.before_*，含其 -wal / -shm）
+Get-StagingDbBackupFiles -ResourcesDir $resDir | ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+}
+
 # 清理不必要的文件（减小安装包体积）
 Remove-Item "$StagingDir\Microsoft.Toolkit.Uwp.Notifications.dll" -Force -ErrorAction SilentlyContinue
 
@@ -219,6 +243,10 @@ Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "  步骤 3/5: 编译 Inno Setup 安装包" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
+
+# 强制断言（ISCC 打包前）：staging 不得残留任何 inami.db.before_* 备份（含 -wal / -shm）
+Assert-NoStagingDbBackups -ResourcesDir $resDir
+Write-Host "  → 已验证 staging\Resources 无数据库备份残留" -ForegroundColor DarkGray
 
 Write-Host "  → 运行 ISCC..."
 $issResult = & $ISCC $IssFile 2>&1
