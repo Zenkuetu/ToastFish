@@ -30,6 +30,8 @@ $SlnFile      = Join-Path $SourceDir "ToastFish.sln"
 $CacheDir     = Join-Path $InstallerDir "cache"
 # 数据库备份模式：前缀通配也覆盖其 -wal / -shm 伴生文件
 $DbBackupPattern = "inami.db.before_*"
+# 运行日志模式：递归清理并从 staging 排除历史诊断/AI 失败日志
+$StagingLogPattern = "*.log"
 
 # 枚举 staging 内的数据库备份文件（递归），供构建期清理与打包前复核使用
 function Get-StagingDbBackupFiles {
@@ -45,6 +47,23 @@ function Assert-NoStagingDbBackups {
         Write-Host "❌ staging 仍残留数据库备份，已阻止 ISCC 打包：" -ForegroundColor Red
         $leftoverDbBackups | ForEach-Object { Write-Host "   $($_.FullName)" -ForegroundColor Red }
         throw "staging 仍残留 $($leftoverDbBackups.Count) 个 inami.db.before_* 数据库备份（含 -wal/-shm），终止 ISCC 打包。"
+    }
+}
+
+# 枚举 staging 内的运行日志（递归），供构建期清理与打包前复核使用
+function Get-StagingLogFiles {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    @(Get-ChildItem -LiteralPath $ResourcesDir -Recurse -Force -File -Filter $StagingLogPattern -ErrorAction Stop)
+}
+
+# 强制断言：仍有任何运行日志即抛错，阻止继续打包
+function Assert-NoStagingLogs {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    $leftoverLogs = @(Get-StagingLogFiles -ResourcesDir $ResourcesDir)
+    if ($leftoverLogs.Count -gt 0) {
+        Write-Host "❌ staging 仍残留运行日志，已阻止 ISCC 打包：" -ForegroundColor Red
+        $leftoverLogs | ForEach-Object { Write-Host "   $($_.FullName)" -ForegroundColor Red }
+        throw "staging 仍残留 $($leftoverLogs.Count) 个 *.log 运行日志，终止 ISCC 打包。"
     }
 }
 
@@ -222,6 +241,11 @@ Get-StagingDbBackupFiles -ResourcesDir $resDir | ForEach-Object {
     Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
 }
 
+# 递归清理运行时历史日志（*.log，如 ai_failed_content.log / ai_diag.log）；只作用于 staging 副本
+Get-StagingLogFiles -ResourcesDir $resDir | ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction Stop
+}
+
 # 清理不必要的文件（减小安装包体积）
 Remove-Item "$StagingDir\Microsoft.Toolkit.Uwp.Notifications.dll" -Force -ErrorAction SilentlyContinue
 
@@ -247,6 +271,10 @@ Write-Host "========================================" -ForegroundColor Cyan
 # 强制断言（ISCC 打包前）：staging 不得残留任何 inami.db.before_* 备份（含 -wal / -shm）
 Assert-NoStagingDbBackups -ResourcesDir $resDir
 Write-Host "  → 已验证 staging\Resources 无数据库备份残留" -ForegroundColor DarkGray
+
+# 强制断言（ISCC 打包前）：staging 不得残留任何 *.log 运行日志
+Assert-NoStagingLogs -ResourcesDir $resDir
+Write-Host "  → 已验证 staging\Resources 无 *.log 运行日志残留" -ForegroundColor DarkGray
 
 Write-Host "  → 运行 ISCC..."
 $issResult = & $ISCC $IssFile 2>&1
