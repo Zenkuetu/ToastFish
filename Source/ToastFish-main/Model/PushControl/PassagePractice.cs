@@ -149,8 +149,9 @@ namespace ToastFish.Model.PushControl
         private static void Finish(string kindLabel, List<string> words, string en, string cn,
             string questionsJson, int result, string answers, string source, string book)
         {
-            int attempted = result < 0 ? 0 : (result >> 16) & 0xFFFF;
-            int correct = result < 0 ? 0 : result & 0xFFFF;
+            // 负 packed 表示没有有效计数，不得拆位；统一由轮次契约解码。
+            int attempted, correct;
+            PackedQuizResult.TryDecode(result, out attempted, out correct);
 
             // 落库丢后台：回调在 UI 线程上，别让 SQLite 写盘卡住鼠标
             ThreadPool.QueueUserWorkItem(_ =>

@@ -1180,6 +1180,51 @@ body::after {
   .book-bar-name, .book-bar-num { width: 74px; font-size: 9px; }
   .page-footer .footer-citations { font-size: 9px; }
 }
+
+/* #157 CyberAnime learning cockpit — intentionally appended as a complete visual layer. */
+:root{--bg-primary:#050711;--bg-secondary:#090d1b;--bg-card:rgba(12,18,35,.82);--border-subtle:rgba(123,154,214,.12);--border-neon:rgba(54,245,232,.3);--neon-cyan:#36f5e8;--neon-blue:#6f8cff;--neon-magenta:#ff4fd8;--neon-green:#5dffb0;--neon-amber:#ffca68;--neon-red:#ff6780;--text-primary:#eef4ff;--text-secondary:#b7c4df;--text-muted:#7283a4;--font-display:'Rajdhani','Noto Sans SC',sans-serif;--radius-card:14px;--glow-cyan:0 0 24px rgba(54,245,232,.12);--glow-magenta:0 0 24px rgba(255,79,216,.12)}
+body{background:radial-gradient(ellipse at 12% -10%,rgba(74,69,160,.16),transparent 42%),radial-gradient(ellipse at 95% 8%,rgba(0,180,190,.08),transparent 35%),var(--bg-primary);color:var(--text-primary)}
+body::after{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(80,116,164,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(80,116,164,.018) 1px,transparent 1px);background-size:36px 36px}
+#neural-canvas{opacity:.52}
+.nav-header{height:74px;padding:0 34px;background:rgba(5,8,18,.9);border-bottom:1px solid rgba(85,122,176,.18);box-shadow:0 12px 40px rgba(0,0,0,.22)}
+.nav-inner{width:100%;max-width:1640px;margin:auto;display:flex;align-items:center;justify-content:space-between;height:100%;gap:22px}
+.brand{gap:13px}.brand-icon{width:38px;height:38px;border-radius:11px;font-size:19px;background:linear-gradient(145deg,#182c46,#12162b);box-shadow:inset 0 0 0 1px rgba(54,245,232,.18),0 0 18px rgba(255,151,92,.12)}
+.brand-name{font-size:22px;letter-spacing:.7px}.brand-sub{font-size:8px;letter-spacing:1.8px;color:#6685a8}
+.nav-tabs{gap:7px}.nav-tab{padding:9px 20px;font-size:14px;letter-spacing:1px}.nav-tab.active{background:linear-gradient(180deg,rgba(54,245,232,.15),rgba(54,245,232,.04));box-shadow:inset 0 0 0 1px rgba(54,245,232,.1)}
+.nav-status{display:flex;align-items:center;gap:8px;font:11px var(--font-display);color:var(--text-muted);white-space:nowrap}.status-pulse{width:6px;height:6px;border-radius:50%;background:var(--neon-green);box-shadow:0 0 10px var(--neon-green)}
+.page{max-width:1640px;padding:34px 34px 26px}.page-head{margin-bottom:24px}.page-kana{font-size:11px;letter-spacing:3px;margin-bottom:7px}.page-title{font-size:34px;letter-spacing:1px}.page-desc{font-size:13px;margin-top:7px}.page-actions{gap:9px}
+.chip{height:30px;padding:0 13px;font-size:11px;background:rgba(12,22,39,.75)}.chip.cyan{color:var(--neon-cyan);border-color:rgba(54,245,232,.24)}
+.command-hero{position:relative;display:grid;grid-template-columns:285px minmax(360px,1fr) 350px;gap:0;min-height:282px;margin-bottom:18px;border:1px solid rgba(90,129,184,.2);border-radius:18px;background:linear-gradient(115deg,rgba(14,23,43,.94),rgba(8,13,28,.88) 55%,rgba(17,13,35,.92));overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.24)}
+.command-hero::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--neon-cyan),var(--neon-magenta),transparent);opacity:.65}
+.command-hero::after{content:'MEMORY / CONTROL';position:absolute;right:18px;bottom:10px;font:9px var(--font-display);letter-spacing:2px;color:rgba(118,139,177,.28)}
+.retention-block{display:flex;align-items:center;justify-content:center;position:relative;padding:26px;border-right:1px solid rgba(106,137,185,.1)}
+.retention-ring{--value:0%;position:relative;width:210px;height:210px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(from 210deg,var(--neon-cyan) 0 var(--value),rgba(70,99,142,.12) var(--value) 100%);filter:drop-shadow(0 0 16px rgba(54,245,232,.12))}
+.retention-ring::before{content:'';position:absolute;inset:10px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#14233b,#080d1c 70%);border:1px solid rgba(104,156,196,.16)}
+.retention-ring::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:1px dashed rgba(90,159,190,.16)}
+.retention-core{position:relative;z-index:1;text-align:center}.retention-value{font:700 60px/1 var(--font-display);letter-spacing:-2px;text-shadow:0 0 24px rgba(54,245,232,.3)}.retention-value small{font-size:23px;color:var(--neon-cyan);margin-left:3px}.retention-label{margin-top:9px;font-size:14px;letter-spacing:2px;color:#c3d7ed}.retention-sub{margin-top:5px;font:11px var(--font-display);color:var(--text-muted)}
+.memory-block{padding:28px 30px 24px;min-width:0}.section-eyebrow{font:10px var(--font-display);letter-spacing:2.4px;color:var(--neon-cyan);text-transform:uppercase}.memory-title{font-size:20px;font-weight:600;margin:7px 0 5px}.memory-caption{font-size:12px;color:var(--text-muted);line-height:1.7}
+.stage-bar{display:flex;height:16px;margin:24px 0 17px;border-radius:5px;overflow:hidden;background:#10172a;box-shadow:inset 0 0 0 1px rgba(116,150,198,.1)}.stage-segment{height:100%;min-width:1px;transition:width .5s}.stage-segment.stable{background:linear-gradient(90deg,#20d9d2,#60ffe9)}.stage-segment.weak{background:linear-gradient(90deg,#fb4db5,#ff796f)}.stage-segment.learning{background:linear-gradient(90deg,#5278f4,#7da5ff)}.stage-segment.new{background:#1a2338}
+.stage-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stage-item{padding:10px 11px;border:1px solid rgba(111,143,190,.1);border-radius:9px;background:rgba(7,12,25,.44)}.stage-item .n{font:700 25px var(--font-display)}.stage-item .l{font-size:11px;color:var(--text-secondary);margin-top:2px}.stage-item .p{font:10px var(--font-display);color:var(--text-muted);margin-top:3px}.stage-dot{display:inline-block;width:6px;height:6px;border-radius:2px;margin-right:6px}.stage-dot.stable{background:var(--neon-cyan)}.stage-dot.weak{background:var(--neon-magenta)}.stage-dot.learning{background:var(--neon-blue)}.stage-dot.new{background:#3a4965}
+.hero-micro{display:flex;gap:24px;margin-top:18px;color:var(--text-muted);font-size:11px}.hero-micro b{font:600 17px var(--font-display);color:var(--text-primary);margin-right:5px}
+.coach-block{position:relative;padding:29px 28px;border-left:1px solid rgba(106,137,185,.1);background:linear-gradient(150deg,rgba(255,202,104,.035),transparent 70%)}.coach-tag{display:inline-flex;align-items:center;gap:7px;font:10px var(--font-display);letter-spacing:1.5px;color:var(--neon-amber)}.coach-title{font-size:22px;line-height:1.35;margin:18px 0 11px}.coach-text{font-size:13px;line-height:1.9;color:var(--text-secondary)}.coach-foot{margin-top:19px;padding-top:14px;border-top:1px solid rgba(119,143,181,.1);font:11px var(--font-display);color:var(--text-muted)}.coach-foot b{color:var(--neon-green);font-size:18px;margin-right:5px}
+.kpi-grid-6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:13px;margin-bottom:24px}.kpi-card-new{position:relative;min-width:0;padding:18px 17px 16px;border:1px solid rgba(105,139,190,.13);border-radius:13px;background:linear-gradient(145deg,rgba(16,24,44,.85),rgba(8,13,27,.8));overflow:hidden;transition:.2s}.kpi-card-new:hover{transform:translateY(-2px);border-color:rgba(54,245,232,.26)}.kpi-card-new::after{content:'';position:absolute;left:17px;right:17px;bottom:0;height:2px;background:var(--tone,var(--neon-cyan));opacity:.5}.kpi-card-new.amber{--tone:var(--neon-amber)}.kpi-card-new.magenta{--tone:var(--neon-magenta)}.kpi-card-new.green{--tone:var(--neon-green)}.kpi-card-new.cyan{--tone:var(--neon-cyan)}
+.kpi-topline{display:flex;align-items:center;justify-content:space-between;color:var(--text-muted);font-size:11px}.kpi-icon{color:var(--tone);font-size:16px}.kpi-number{font:700 36px/1.15 var(--font-display);margin:12px 0 7px;letter-spacing:-.5px}.kpi-number small{font-size:16px;color:var(--tone);margin-left:2px}.kpi-sub-new{font-size:10px;line-height:1.6;color:var(--text-muted);min-height:32px}
+.sec{margin:27px 0 15px}.sec-head{gap:12px}.sec-title{font-size:16px;letter-spacing:1px}.sec-no{font:10px var(--font-display);padding:3px 7px}.range-switch{display:flex;gap:4px;margin-left:auto}.range-btn{border:1px solid rgba(104,139,190,.15);background:rgba(9,15,29,.7);color:var(--text-muted);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:10px}.range-btn.active{color:var(--neon-cyan);border-color:rgba(54,245,232,.3);background:rgba(54,245,232,.07)}
+.bento-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}.bento-panel{position:relative;min-width:0;padding:20px 21px;border:1px solid rgba(102,137,187,.13);border-radius:14px;background:linear-gradient(150deg,rgba(14,21,39,.82),rgba(7,12,25,.78));box-shadow:0 12px 32px rgba(0,0,0,.12)}.bento-panel:hover{border-color:rgba(101,154,198,.22)}.span-4{grid-column:span 4}.span-5{grid-column:span 5}.span-6{grid-column:span 6}.span-7{grid-column:span 7}.span-8{grid-column:span 8}.span-12{grid-column:span 12}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}.panel-title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}.panel-title::before{content:'';width:5px;height:5px;transform:rotate(45deg);background:var(--neon-cyan);box-shadow:0 0 7px rgba(54,245,232,.5)}.panel-note{font:10px var(--font-display);color:var(--text-muted);line-height:1.6}.chart-box{height:270px;position:relative}.chart-box.short{height:240px}.chart-box.tall{height:310px}
+.diag-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:18px}.diag-stat{padding:16px 19px;border:1px solid rgba(104,140,190,.13);border-radius:12px;background:rgba(12,19,35,.8)}.diag-stat .v{font:700 29px var(--font-display);color:var(--neon-cyan)}.diag-stat .l{font-size:11px;color:var(--text-muted);margin-top:3px}
+.scope-switch{display:flex;gap:7px}.scope-btn{padding:7px 14px;border-radius:8px;border:1px solid rgba(106,143,194,.16);background:rgba(10,17,31,.75);color:var(--text-muted);cursor:pointer;font-size:12px}.scope-btn.active{color:var(--neon-cyan);border-color:rgba(54,245,232,.34);background:rgba(54,245,232,.07)}
+.weak-list{display:flex;flex-direction:column;gap:8px;max-height:400px;overflow:auto;padding-right:4px}.weak-item{display:grid;grid-template-columns:minmax(100px,1.1fr) 1fr auto;align-items:center;gap:12px;padding:12px 13px;border-radius:9px;background:rgba(5,10,22,.46);border:1px solid rgba(105,137,179,.08)}.weak-word{font:600 17px var(--font-display);color:#ffd0ed}.weak-reason{font-size:10px;color:var(--neon-amber);margin-top:3px}.weak-metrics{text-align:right;font:11px var(--font-display);color:var(--text-muted);line-height:1.6}.weak-metrics b{color:var(--neon-magenta)}
+.rhythm-table{width:100%;border-collapse:separate;border-spacing:5px;font-size:10px}.rhythm-table th{color:var(--text-muted);font-weight:400;padding:4px}.rhythm-table td{height:31px;text-align:center;border-radius:5px;color:#07121b;font:600 10px var(--font-display)}.rhythm-table td.week-label{background:transparent;color:var(--text-muted);text-align:left;width:70px;font-weight:400}.rhythm-empty{color:var(--text-muted)!important;background:rgba(80,106,145,.05)!important}
+.calendar-legend{gap:10px}.cal-cell{border-radius:4px;min-height:22px}.book-row{padding:11px 0}.book-name{font-size:12px}.book-nums{font:11px var(--font-display)}.book-bar{height:6px;margin-top:8px}.book-progress{background:linear-gradient(90deg,var(--neon-cyan),var(--neon-blue),var(--neon-magenta))}
+.essay-card{border-radius:13px;background:linear-gradient(145deg,rgba(15,22,41,.88),rgba(8,13,27,.82));border-color:rgba(104,139,190,.14)}.essay-card:hover{border-color:rgba(54,245,232,.28);box-shadow:0 10px 28px rgba(0,0,0,.2)}.essay-head{padding:17px 20px}.essay-body{padding:18px 20px}.essay-title-bar{background:linear-gradient(90deg,rgba(54,245,232,.07),transparent)}.btn{background:rgba(20,31,53,.8)}.btn:hover{background:rgba(32,50,79,.9)}.essay-score{font-family:var(--font-display)}.wrong-book-title{font-family:var(--font-display)}
+.app-footer{max-width:1640px;margin:10px auto 0;padding:22px 34px 30px;border-top:1px solid rgba(96,128,175,.09);color:var(--text-muted);font-size:11px;line-height:1.9}.footer-title{font:10px var(--font-display);letter-spacing:2px;color:#5f7b9e;margin-bottom:5px}
+.empty-state{padding:45px 20px;text-align:center;color:var(--text-muted);font-size:13px}.loading-state{display:grid;place-items:center;min-height:70vh;color:var(--neon-cyan);font:14px var(--font-display);letter-spacing:2px}
+@media(max-width:1250px){.command-hero{grid-template-columns:260px 1fr}.coach-block{grid-column:1/-1;border-left:0;border-top:1px solid rgba(106,137,185,.1)}.kpi-grid-6{grid-template-columns:repeat(3,1fr)}.span-4,.span-5,.span-6,.span-7,.span-8{grid-column:span 6}.nav-status{display:none}}
+@media(max-width:820px){.nav-header{padding:0 16px}.brand-sub{display:none}.nav-tab{padding:8px 11px;font-size:12px}.page{padding:24px 15px}.page-title{font-size:27px}.command-hero{grid-template-columns:1fr}.retention-block{border-right:0;border-bottom:1px solid rgba(106,137,185,.1)}.memory-block{padding:24px 20px}.stage-grid{grid-template-columns:repeat(2,1fr)}.kpi-grid-6{grid-template-columns:repeat(2,1fr)}.span-4,.span-5,.span-6,.span-7,.span-8{grid-column:span 12}.diag-stats{grid-template-columns:repeat(2,1fr)}.page-head{align-items:flex-start;gap:14px}.page-actions{flex-wrap:wrap;justify-content:flex-end}.weak-item{grid-template-columns:1fr auto}.weak-item>div:nth-child(2){display:none}}
+@media(max-width:480px){.kpi-grid-6{grid-template-columns:1fr}.brand-name{font-size:17px}.nav-tabs{gap:2px}.nav-tab{padding:7px 8px}.hero-micro{flex-wrap:wrap;gap:10px}.bento-panel{padding:16px 13px}}
+
+.calendar-wrap{overflow-x:auto;padding-bottom:6px}.calendar-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,22px);grid-auto-columns:minmax(14px,1fr);gap:5px;min-width:560px}.calendar-legend{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:12px;color:var(--text-muted);font-size:10px}.calendar-legend .calendar-day{width:18px;height:14px;min-height:14px}.book-row{display:block;padding:12px 0;border-bottom:1px solid rgba(104,137,184,.07)}.book-row:last-child{border-bottom:0}.book-top{display:flex;align-items:center;justify-content:space-between;gap:12px}.book-nums{color:var(--text-muted);white-space:nowrap}.book-bar{display:block;width:100%;height:6px;margin-top:8px;border-radius:99px;background:rgba(100,130,174,.1);overflow:hidden}.book-progress{display:block;height:100%;border-radius:99px;box-shadow:0 0 10px rgba(54,245,232,.2)}
 </style>
 </head>
 <body>
@@ -1187,20 +1232,16 @@ body::after {
 <div id="app">
   <canvas id="starfield" ref="starfield"></canvas>
   <nav class="nav-header">
-    <div class="nav-brand">
-      <span class="logo-icon">🔥</span>
-      <div class="brand-text">
-        <h1>TOASTFISH <span>// 学習ダッシュボード</span></h1>
-        <span class="brand-sub">CYBER ANIME STUDY CONSOLE · v3.0</span>
+    <div class="nav-inner">
+      <div class="brand">
+        <div class="brand-icon">🔥</div>
+        <div><div class="brand-name">TOASTFISH <span style="color:var(--neon-cyan)">//</span> 学習ダッシュボード</div>
+          <div class="brand-sub">CYBER ANIME STUDY CONSOLE · MEMORY COCKPIT</div></div>
       </div>
-    </div>
-    <div class="nav-tabs">
-      <button v-for="tab in tabs" :key="tab.id"
-              class="nav-tab"
-              :class="{ active: currentTab === tab.id, locked: !tab.available }"
-              @click="tab.available && (currentTab = tab.id)"
-              :title="tab.available ? tab.label : '即将推出'"
-      >{{ tab.label }}<span v-if="!tab.available" class="lock-icon">🔒</span></button>
+      <div class="nav-tabs">
+        <button v-for="tab in tabs" :key="tab.id" class="nav-tab" :class="{active:currentTab===tab.id}" @click="currentTab=tab.id">{{ tab.label }}</button>
+      </div>
+      <div class="nav-status"><span class="status-pulse"></span> SYNC · {{ data.meta.generatedAt.slice(5,16) }}</div>
     </div>
   </nav>
 
@@ -1213,14 +1254,11 @@ body::after {
     </div>
   </transition>
 
-  <footer class="page-footer" v-if="currentTab !== 'placeholder'">
-    <p class="footer-citations">
-      理论基础：<strong>Ebbinghaus 遗忘曲线 (1885)</strong> ·
-      <strong>Bjork 合意难度 (1994)</strong> ·
-      <strong>Cepeda 间隔效应 (2006)</strong> ·
-      <strong>Roediger 提取练习 (2006)</strong> ·
-      <strong>SM2+ 算法 (Wozniak 1987 / ToastFish 实现)</strong>
-    </p>
+  <footer class="app-footer">
+    <div class="footer-title">METRIC CONTRACT / 指标口径</div>
+    记忆保持率 = 当前词书 Reviewed 且有真实评分词中的 Good/Easy 占比；学习/重学按 dateLearingDue 到期，Reviewed 按 dateLastReviewed + daysBetweenReviews。<br>
+    跨书同词优先当前词书，其余取最近学习记录；错词本只统计短文目标词。所有图表均为数据库快照观察，不拟合遗忘曲线或半衰期。
+    <span style="float:right">{{ data.meta.generatedAt }} · {{ data.meta.currentBookDisplay }}</span>
   </footer>
 </div>
 
@@ -1748,655 +1786,193 @@ function initNeuralBackground() {
 const PageOverview = {
   props: ['data'],
   setup(props) {
-    const dailyBar = ref(null), cumArea = ref(null), scoreStack = ref(null)
-    const accuracyLine = ref(null), diffHist = ref(null), intervalDist = ref(null)
-    let charts = []
-
-    const destroyCharts = () => { charts.forEach(c => c?.destroy()); charts = [] }
-
-    onMounted(() => {
-      nextTick(() => {
-        const d = props.data?.page1
-        if (!d) return
-        try {
-
-        // ── Daily Words Bar ──
-        if (dailyBar.value) {
-          const ctx = dailyBar.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: d.dailyTrend.map(r => r.date.slice(5)),
-              datasets: [{
-                label: '学习词数', data: d.dailyTrend.map(r => r.words),
-                backgroundColor: d.dailyTrend.map((_, i) =>
-                  createGradient(ctx, 'rgba(0, 240, 255, 0.6)', 'rgba(0, 240, 255, 0.05)')),
-                borderRadius: 3, borderSkipped: false
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: { y: { beginAtZero: true, ticks: { color: '#6060A0' } },
-                        x: { ticks: { color: '#6060A0', maxTicksLimit: 12 } } }
-            }
-          }); charts.push(c)
-        }
-
-        // ── Cumulative Area ──
-        if (cumArea.value) {
-          const ctx = cumArea.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'line',
-            data: {
-              labels: d.cumulative.map(r => r.date.slice(5)),
-              datasets: [{
-                label: '累计词数', data: d.cumulative.map(r => r.cumulative),
-                fill: true, tension: 0.3, pointRadius: 1.5,
-                borderColor: '#FF00FF', backgroundColor: 'rgba(255, 0, 255, 0.08)',
-                borderWidth: 2
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: { y: { ticks: { color: '#6060A0' } },
-                        x: { ticks: { color: '#6060A0', maxTicksLimit: 12 } } }
-            }
-          }); charts.push(c)
-        }
-
-        // ── Score Stack ──
-        if (scoreStack.value) {
-          const ctx = scoreStack.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: d.dailyTrend.map(r => r.date.slice(5)),
-              datasets: [
-                { label: 'Easy', data: d.dailyTrend.map(r => r.easy),
-                   backgroundColor: '#00FF88', borderRadius: 0 },
-                { label: 'Good', data: d.dailyTrend.map(r => r.good),
-                   backgroundColor: '#00F0FF', borderRadius: 0 },
-                { label: 'Hard', data: d.dailyTrend.map(r => r.hard),
-                   backgroundColor: '#FFC83C', borderRadius: 0 },
-                { label: 'Again', data: d.dailyTrend.map(r => r.again),
-                   backgroundColor: '#FF3355', borderRadius: 0 },
-              ]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 16, color: '#9090B0' } } },
-              scales: { x: { stacked: true, ticks: { color: '#6060A0', maxTicksLimit: 12 } },
-                        y: { stacked: true, ticks: { color: '#6060A0' } } }
-            }
-          }); charts.push(c)
-        }
-
-        // 纵轴下限按数据自适应（向下取整到 5%，且不高于 80% 以便 85% 参考线可见）
-        const accFloor = (dd) => {
-          const vals = dd.dailyTrend.map(r => r.accuracy).filter(v => v !== null && v !== undefined)
-          if (!vals.length) return 0
-          const lo = Math.min(...vals)
-          return Math.max(0, Math.min(80, Math.min(85, Math.floor(lo / 5) * 5 - 5)))
-        }
-
-        // ── Accuracy Line ──
-        // 正确率常年 95%+，固定 0-100 的轴会把它压成一条贴顶直线（看不出起伏），
-        // 改自动缩放；当天没学词的日期后端返回 null → 断线，不画成 0%（那会被误读成全错）。
-        if (accuracyLine.value) {
-          const ctx = accuracyLine.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'line',
-            data: {
-              labels: d.dailyTrend.map(r => r.date.slice(5)),
-              datasets: [{
-                label: '正确率 %', data: d.dailyTrend.map(r => r.accuracy),
-                borderColor: '#FF00FF', borderWidth: 2, tension: 0.3,
-                pointBackgroundColor: '#FF00FF', pointRadius: 2.5,
-                pointHoverRadius: 5, fill: false, spanGaps: false
-              }, {
-                // Bjork 合意难度区：正确率 85% 左右学习效率最高
-                label: '合意正确率 85%', data: d.dailyTrend.map(() => 85),
-                borderColor: 'rgba(255, 200, 60, 0.55)', borderWidth: 1, borderDash: [6, 4],
-                pointRadius: 0, pointHitRadius: 0, fill: false
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: {
-                  label: (ctx) => ctx.datasetIndex === 0
-                    ? '正确率 ' + ctx.raw + '% · 复习 ' + ((d.dailyTrend[ctx.dataIndex] || {}).words || 0) + ' 词'
-                    : '合意正确率 85%（Bjork）'
-                } }
-              },
-              scales: { y: { min: accFloor(d), max: 100,
-                             ticks: { color: '#6060A0', callback: v => v + '%' } },
-                        x: { ticks: { color: '#6060A0', maxTicksLimit: 12 } } }
-            }
-          }); charts.push(c)
-        }
-
-        // ── Difficulty Histogram ──
-        // 旧实现按桶起点 lo >= 0.15 判定合意区，只亮 0.2-0.3；桶本身跨 0.15-0.35 边界，
-        // 判定必须用「区间与 0.15-0.35 有重叠」，且后端给 desirable 标志（与学术页一致）。
-        if (diffHist.value) {
-          const ctx = diffHist.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: d.diffHist.map(x => x.label),
-              datasets: [{
-                label: '词数', data: d.diffHist.map(x => x.count),
-                backgroundColor: d.diffHist.map(x => x.desirable
-                  ? 'rgba(255, 0, 255, 0.6)' : 'rgba(0, 240, 255, 0.35)'),
-                borderRadius: 3, borderSkipped: false
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: {
-                  label: (ctx) => ctx.raw + ' 词' + (d.diffHist[ctx.dataIndex].desirable ? ' · 合意难度区' : '')
-                } }
-              },
-              scales: { y: { beginAtZero: true, ticks: { color: '#6060A0' } },
-                        x: { ticks: { color: '#6060A0' } } }
-            }
-          }); charts.push(c)
-        }
-
-        // ── Interval Distribution ──
-        if (intervalDist.value) {
-          const ctx = intervalDist.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: d.intervalHist.map(x => x.label),
-              datasets: [{
-                label: '词数', data: d.intervalHist.map(x => x.count),
-                backgroundColor: 'rgba(0, 240, 255, 0.4)',
-                borderColor: 'rgba(0, 240, 255, 0.7)',
-                borderWidth: 1, borderRadius: 3, borderSkipped: false
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: { y: { beginAtZero: true, ticks: { color: '#6060A0' } },
-                        x: { ticks: { color: '#6060A0' } } }
-            }
-          }); charts.push(c)
-        }
-      } catch(e) { console.error('Overview charts:', e) }
-    })
-  })
-
-    onBeforeUnmount(destroyCharts)
-
-    const startedBooks = computed(() => (props.data?.page1?.bookProgress || []).filter(b => b.learned > 0))
-
-    // ── KPI 主视觉：前两项放大，其余进网格 ──
-    const kpis = computed(() => props.data?.page1?.kpis || [])
-    const heroKpi = computed(() => kpis.value[0] || { label: '', value: 0 })
-    const subKpi = computed(() => kpis.value[1] || { label: '', value: 0 })
-    const restKpis = computed(() => kpis.value.slice(2))
-    // 主视觉的两个连续天数单独取（#126）：以前从 kpis.slice(2) 里拿，和下面 6 张卡重复
-    const heroStats = computed(() => {
-      const arr = props.data?.page1?.heroStreaks || []
-      return [arr[0] || { label: '', value: 0 }, arr[1] || { label: '', value: 0 }]
-    })
-    const spark = computed(() => {
-      const trend = (props.data?.page1?.dailyTrend || []).slice(-46)
-      const max = Math.max(1, ...trend.map(r => r.words || 0))
-      return trend.map(r => ({ h: Math.max(3, Math.round((r.words || 0) / max * 100)) }))
-    })
-    return { dailyBar, cumArea, scoreStack, accuracyLine, diffHist, intervalDist, startedBooks,
-             kpis, heroKpi, subKpi, restKpis, heroStats, spark, d: props.data?.page1 }
-  },
-  template: `
-<div class="page page-overview">
-  <header class="page-head">
-    <div>
-      <h2>概览<span class="page-kana">OVERVIEW / 学習ログ</span></h2>
-      <p class="page-desc">学习行为的时间序列、评分结构与全局分布</p>
-    </div>
-    <div class="page-chips">
-      <span class="chip cyan">{{ d.totalWords }} 个已学词</span>
-      <span class="chip">{{ d.totalBooks }} 个词库</span>
-      <span class="chip">DATA · inami.db</span>
-    </div>
-  </header>
-
-  <section class="kpi-band">
-    <div class="kpi-hero">
-      <div class="hero-label">{{ heroKpi.label }}</div>
-      <div class="hero-value"><animated-number :value="heroKpi.value" /></div>
-      <div class="hero-unit">TOTAL REVIEWS · 词次</div>
-      <div class="hero-sub">
-        <div class="hs-item">
-          <span class="hs-val"><animated-number :value="subKpi.value" /></span>
-          <span class="hs-label">{{ subKpi.label }}</span>
-        </div>
-        <div class="hs-item">
-          <span class="hs-val cyan"><animated-number :value="heroStats[0].value" /></span>
-          <span class="hs-label">{{ heroStats[0].label }}</span>
-        </div>
-        <div class="hs-item">
-          <span class="hs-val cyan"><animated-number :value="heroStats[1].value" /></span>
-          <span class="hs-label">{{ heroStats[1].label }}</span>
-        </div>
-      </div>
-      <div class="hero-spark" aria-hidden="true">
-        <i v-for="(row, i) in spark" :key="i" :style="{ height: row.h + '%', animationDelay: (i * 14) + 'ms' }"></i>
-      </div>
-    </div>
-    <div class="kpi-grid">
-      <div v-for="kpi in restKpis" :key="kpi.label" class="kpi-card">
-        <span class="kpi-icon">{{ kpi.icon }}</span>
-        <div class="kpi-value" :class="kpi.format">
-          <animated-number :value="kpi.value" :precision="kpi.format === 'int' ? 0 : 1" :suffix="kpi.format === 'pct' ? '%' : ''" />
-        </div>
-        <div class="kpi-label">{{ kpi.label }}</div>
-        <div class="kpi-sub" v-if="kpi.sub">{{ kpi.sub }}</div>
-        <span class="jp-decor">トーストフィッシュ</span>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">01</span><span class="sec-title">学习曲线</span><i class="sec-line"></i><span class="sec-jp">学習ログ</span></div>
-    <div class="chart-grid-2x2">
-      <div class="chart-card">
-        <h3>每日学习词数 <span class="h3-note">已补齐没学习的日期（高度 0），横轴为连续自然日</span></h3>
-        <div class="chart-wrap"><canvas ref="dailyBar"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <h3>累计学习词次 <span class="h3-note">含重复复习，非已学单词数</span></h3>
-        <div class="chart-wrap"><canvas ref="cumArea"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <h3>评分分布 <span class="h3-note">Easy / Good / Hard / Again</span></h3>
-        <div class="chart-wrap"><canvas ref="scoreStack"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <h3>正确率趋势 <span class="h3-note">虚线 = 合意正确率 85%</span></h3>
-        <div class="chart-wrap"><canvas ref="accuracyLine"></canvas></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">02</span><span class="sec-title">时间与进度</span><i class="sec-line"></i><span class="sec-jp">カレンダー</span></div>
-    <div class="chart-grid-2x2">
-      <div class="chart-card">
-        <h3>学习日历 <span class="h3-note">色阶：0-10 · 10-50 · 50-100 · 100-200 · 200+ 词</span></h3>
-        <div class="calendar-grid">
-          <div class="calendar-dow"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
-          <template v-for="(week, wi) in calendarWeeks" :key="wi">
-            <div class="calendar-week">
-              <div v-for="day in week" :key="day.date"
-                   class="calendar-day"
-                   :class="[day.future ? 'future' : 'count-' + (day.count <= 0 ? 0 : day.count <= 10 ? 1 : day.count <= 50 ? 2 : day.count <= 100 ? 3 : day.count <= 200 ? 4 : 5)]"
-                   :title="day.future ? day.date + '（未到）' : day.date + ': ' + day.count + ' 词' + (day.estimated ? '（当天没记账，按轮次记录估算）' : '')"></div>
-            </div>
-          </template>
-        </div>
-        <div class="calendar-labels">
-          <span>虚框 = 未来日期</span>
-          <span>数据源 StudyLog · 按日聚合</span>
-        </div>
-      </div>
-      <div class="chart-card">
-        <h3>词库进度 <span class="h3-note">已开始 {{ d.startedBooks }} / {{ d.totalBooks }} 个词库，仅列出已开始的</span></h3>
-        <div class="book-bars">
-          <div v-for="b in startedBooks" :key="b.name" class="book-bar-row">
-            <span class="book-bar-name" :title="b.display">{{ b.display }}</span>
-            <div class="book-bar-track">
-              <div class="book-bar-fill" :style="{ width: b.pct + '%', animationDelay: (0.18 + b.pct / 400) + 's' }"></div>
-            </div>
-            <span class="book-bar-num">{{ b.learned }} / {{ b.total }} · {{ b.pct }}%</span>
-          </div>
-          <div v-if="!startedBooks.length" style="font-size:11px;color:var(--text-dim);">还没有开始任何词库</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">03</span><span class="sec-title">记忆结构</span><i class="sec-line"></i><span class="sec-jp">記憶の分布</span></div>
-    <div class="chart-grid-2x2">
-      <div class="chart-card">
-        <h3>难度分布 <span class="h3-note">品红 = 合意难度区 0.15-0.35 · 统计全部词库 {{ d.totalWords }} 词</span></h3>
-        <div class="chart-wrap"><canvas ref="diffHist"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <h3>复习间隔分布 <span class="h3-note">间隔是「下次复习的天数」，答对才扩张</span></h3>
-        <div class="chart-wrap"><canvas ref="intervalDist"></canvas></div>
-      </div>
-    </div>
-  </section>
-</div></div>`,
-  computed: {
-    calendarWeeks() {
-      const data = this.d?.calendarData || []
-      const weeks = []; let currentWeek = []
-      for (const d of data) {
-        currentWeek.push(d)
-        if (d.weekday === 6) { weeks.push([...currentWeek]); currentWeek = [] }
-      }
-      if (currentWeek.length) weeks.push(currentWeek)
-      return weeks
+    const d = props.data.page1;
+    const dailyBar = ref(null), reviewForecast = ref(null), scoreStack = ref(null),
+      accuracyLine = ref(null), diffHist = ref(null), intervalDist = ref(null);
+    const range = ref(60);
+    const trend = computed(() => range.value === 0 ? d.dailyTrend : d.dailyTrend.slice(-range.value));
+    let charts = [];
+    const C = { cyan:'#36f5e8', magenta:'#ff4fd8', amber:'#ffca68', green:'#5dffb0', red:'#ff6780', blue:'#6f8cff', grid:'rgba(130,156,198,.07)', tick:'#7283a4' };
+    const base = () => ({ responsive:true, maintainAspectRatio:false, animation:{duration:500},
+      plugins:{legend:{labels:{color:C.tick,font:{family:'Rajdhani',size:11},boxWidth:10,boxHeight:10}},
+        tooltip:{backgroundColor:'rgba(5,10,23,.96)',borderColor:'rgba(54,245,232,.2)',borderWidth:1,titleColor:'#eef4ff',bodyColor:'#b7c4df',padding:11}},
+      scales:{x:{ticks:{color:C.tick,font:{size:10},maxTicksLimit:10},grid:{color:C.grid}},
+        y:{beginAtZero:true,ticks:{color:C.tick,font:{size:10}},grid:{color:C.grid}}}});
+    function add(refEl, cfg) { if (refEl.value) charts.push(new Chart(refEl.value.getContext('2d'), cfg)); }
+    function fmtKpi(k) {
+      if (k.format === 'int') return k.value.toLocaleString();
+      return k.format === 'dec' ? k.value.toFixed(1) : k.value.toFixed(1);
     }
-  }
-}
-
+    function render() {
+      charts.forEach(c => c.destroy()); charts = [];
+      const rows = trend.value;
+      const labels = rows.map(x => x.date.slice(5));
+      const dailyOpt = base(); dailyOpt.scales.x.stacked = false;
+      add(dailyBar,{type:'bar',data:{labels,datasets:[{label:'学习词次',data:rows.map(x=>x.words),
+        backgroundColor:rows.map(x=>x.scoreUnknown?'rgba(255,202,104,.6)':'rgba(54,245,232,.65)'),
+        borderColor:rows.map(x=>x.scoreUnknown?C.amber:C.cyan),borderWidth:1,borderRadius:3,maxBarThickness:16}]},options:dailyOpt});
+      const fc = d.reviewForecast.slice(1);
+      const fcOpt = base(); fcOpt.plugins.legend.display = false;
+      add(reviewForecast,{type:'bar',data:{labels:fc.map(x=>x.label),datasets:[{data:fc.map(x=>x.count),
+        backgroundColor:fc.map((x,i)=>i===0?'rgba(255,79,216,.72)':'rgba(111,140,255,.55)'),
+        borderColor:fc.map((x,i)=>i===0?C.magenta:C.blue),borderWidth:1,borderRadius:4,maxBarThickness:26}]},options:fcOpt});
+      const scoreOpt = base(); scoreOpt.scales.x.stacked = true; scoreOpt.scales.y.stacked = true;
+      add(scoreStack,{type:'bar',data:{labels,datasets:[
+        {label:'Easy',data:rows.map(x=>x.easy),backgroundColor:'rgba(93,255,176,.72)',stack:'s',maxBarThickness:14},
+        {label:'Good',data:rows.map(x=>x.good),backgroundColor:'rgba(54,245,232,.68)',stack:'s',maxBarThickness:14},
+        {label:'Hard',data:rows.map(x=>x.hard),backgroundColor:'rgba(255,202,104,.72)',stack:'s',maxBarThickness:14},
+        {label:'Again',data:rows.map(x=>x.again),backgroundColor:'rgba(255,103,128,.72)',stack:'s',maxBarThickness:14}]},options:scoreOpt});
+      const accOpt = base(); accOpt.scales.y.min = 50; accOpt.scales.y.max = 100; accOpt.scales.y.ticks.callback = v => v+'%';
+      accOpt.plugins.tooltip.callbacks = {label:c => c.dataset.label+': '+(c.parsed.y == null ? '无评分' : c.parsed.y+'%')};
+      add(accuracyLine,{type:'line',data:{labels,datasets:[
+        {label:'当日通过率',data:rows.map(x=>x.accuracy),borderColor:'rgba(111,140,255,.34)',pointBackgroundColor:C.blue,pointRadius:2,spanGaps:true,tension:.25},
+        {label:'7日通过率',data:rows.map(x=>x.accuracy7),borderColor:C.magenta,pointRadius:0,spanGaps:true,tension:.35,borderWidth:2.5}]},options:accOpt});
+      const diffOpt = base(); diffOpt.plugins.legend.display = false;
+      add(diffHist,{type:'bar',data:{labels:d.diffHist.map(x=>x.label),datasets:[{data:d.diffHist.map(x=>x.count),
+        backgroundColor:d.diffHist.map(x=>x.desirable?'rgba(54,245,232,.55)':'rgba(111,140,255,.36)'),
+        borderColor:d.diffHist.map(x=>x.desirable?C.cyan:C.blue),borderWidth:1,borderRadius:3}]},options:diffOpt});
+      const intOpt = base(); intOpt.plugins.legend.display = false;
+      add(intervalDist,{type:'bar',data:{labels:d.intervalHist.map(x=>x.label),datasets:[{data:d.intervalHist.map(x=>x.count),
+        backgroundColor:'rgba(255,79,216,.42)',borderColor:C.magenta,borderWidth:1,borderRadius:4,maxBarThickness:38}]},options:intOpt});
+    }
+    onMounted(render); watch(range, render);
+    return { d, dailyBar, reviewForecast, scoreStack, accuracyLine, diffHist, intervalDist, range, fmtKpi };
+  },
+  template: `<div class='page page-overview'>
+    <div class='page-head'>
+      <div><div class='page-kana'>学習コマンド / OVERVIEW</div><h1 class='page-title'>学习驾驶舱</h1>
+        <p class='page-desc'>聚焦当前词书：先看记忆保持，再处理今日到期与薄弱环节。</p></div>
+      <div class='page-actions'><span class='chip cyan'>{{d.currentBookDisplay}}</span><span class='chip'>{{d.totalReviewed.toLocaleString()}} 总词次</span></div>
+    </div>
+    <section class='command-hero'>
+      <div class='retention-block'><div class='retention-ring' :style='{"--value":d.hero.value+"%"}'>
+        <div class='retention-core'><div class='retention-value'>{{d.hero.value.toFixed(1)}}<small>%</small></div>
+          <div class='retention-label'>记忆保持率</div><div class='retention-sub'>GOOD + EASY / 成熟已评分词</div></div>
+      </div></div>
+      <div class='memory-block'><div class='section-eyebrow'>MEMORY STRUCTURE · {{d.currentBook}}</div>
+        <div class='memory-title'>当前词书记忆结构</div>
+        <div class='memory-caption'>保持率 {{d.hero.value.toFixed(1)}}%（{{d.hero.maturePassed}} / {{d.hero.matureRated}}） · 近30天作答通过率 {{d.hero.recentAccuracy.toFixed(1)}}%</div>
+        <div class='stage-bar'><div v-for='s in d.stages' :key='s.key' :class='"stage-segment "+s.key' :style='{width:s.pct+"%"}' :title='s.label+": "+s.count+" 词"'></div></div>
+        <div class='stage-grid'><div class='stage-item' v-for='s in d.stages' :key='s.key'>
+          <div class='n'>{{s.count.toLocaleString()}}</div><div class='l'><span :class='"stage-dot "+s.key'></span>{{s.label}}</div><div class='p'>{{s.pct.toFixed(1)}}% / 全词书</div>
+        </div></div>
+        <div class='hero-micro'><span><b>{{d.hero.learned.toLocaleString()}}</b>当前已学</span><span><b>{{d.hero.streak}}</b>连续学习天</span><span><b>{{d.hero.active30}}</b>近30天活跃</span></div>
+      </div>
+      <div class='coach-block'><div class='coach-tag'>◆ TODAY / 学习建议</div>
+        <div class='coach-title'>{{d.coach.title}}</div><div class='coach-text'>{{d.coach.text}}</div>
+        <div class='coach-foot'><b>{{d.hero.recentAccuracy.toFixed(1)}}%</b>近30天作答通过率<br>该值反映近期回忆表现，不与词快照混合计算。</div>
+      </div>
+    </section>
+    <section class='kpi-grid-6'><div v-for='k in d.kpis' :key='k.label' :class='"kpi-card-new "+k.tone'>
+      <div class='kpi-topline'><span>{{k.label}}</span><span class='kpi-icon'>{{k.icon}}</span></div>
+      <div class='kpi-number'>{{fmtKpi(k)}}<small v-if='k.format==="pct"'>%</small></div><div class='kpi-sub-new'>{{k.sub}}</div>
+    </div></section>
+    <div class='sec'><div class='sec-head'><span class='sec-no'>01</span><span class='sec-title'>学习趋势与复习负荷</span>
+      <div class='range-switch'><button v-for='n in [30,60,0]' :key='n' :class='{active:range===n}' class='range-btn' @click='range=n'>{{n||'全部'}}</button></div></div></div>
+    <div class='bento-grid'>
+      <section class='bento-panel span-7'><div class='panel-head'><div class='panel-title'>每日学习词次</div><div class='panel-note'>琥珀色 = 补记 / 评分未知</div></div><div class='chart-box'><canvas ref='dailyBar'></canvas></div></section>
+      <section class='bento-panel span-5'><div class='panel-head'><div class='panel-title'>未来14天复习负荷</div><div class='panel-note'>已逾期 {{d.reviewForecast[0].count.toLocaleString()}} · 今天 {{d.reviewForecast[1].count}}</div></div><div class='chart-box'><canvas ref='reviewForecast'></canvas></div></section>
+      <section class='bento-panel span-5'><div class='panel-head'><div class='panel-title'>评分结构</div><div class='panel-note'>Easy / Good / Hard / Again</div></div><div class='chart-box'><canvas ref='scoreStack'></canvas></div></section>
+      <section class='bento-panel span-7'><div class='panel-head'><div class='panel-title'>回忆通过率</div><div class='panel-note'>7日聚合比单日波动更能反映趋势</div></div><div class='chart-box'><canvas ref='accuracyLine'></canvas></div></section>
+    </div>
+    <div class='sec'><div class='sec-head'><span class='sec-no'>02</span><span class='sec-title'>节奏与词书进度</span></div></div>
+    <div class='bento-grid'>
+      <section class='bento-panel span-7'><div class='panel-head'><div class='panel-title'>学习日历</div><div class='panel-note'>近20周 · 颜色代表词次</div></div>
+        <div class='calendar-wrap'><div class='calendar-grid'><div v-for='cell in d.calendarData' :key='cell.date'
+          :class='["calendar-day",cell.future?"future":"count-"+(cell.count===0?0:cell.count<=10?1:cell.count<=50?2:cell.count<=100?3:cell.count<=200?4:5)]'
+          :title='cell.date+": "+cell.count+" 词"+(cell.estimated?"（估算）":"")'></div></div>
+        <div class='calendar-legend'><span>0</span><span class='calendar-day count-0'></span><span class='calendar-day count-1'></span><span class='calendar-day count-2'></span><span class='calendar-day count-3'></span><span class='calendar-day count-4'></span><span class='calendar-day count-5'></span><span>200+</span></div></div>
+      </section>
+      <section class='bento-panel span-5'><div class='panel-head'><div class='panel-title'>词书进度</div><div class='panel-note'>已接触词 / 总词量</div></div>
+        <div style='max-height:290px;overflow:auto;padding-right:5px'><div class='book-row' v-for='b in d.bookProgress.filter(x=>x.learned>0)' :key='b.name'>
+          <div class='book-top'><span class='book-name'>{{b.display}}</span><span class='book-nums'>{{b.learned.toLocaleString()}} / {{b.total.toLocaleString()}} · {{b.pct}}%</span></div>
+          <div class='book-bar'><div class='book-progress' :style='{width:b.pct+"%"}'></div></div></div></div>
+      </section>
+      <section class='bento-panel span-6'><div class='panel-head'><div class='panel-title'>当前词书难度分布</div><div class='panel-note'>青色 = 0.15–0.35 观察区</div></div><div class='chart-box short'><canvas ref='diffHist'></canvas></div></section>
+      <section class='bento-panel span-6'><div class='panel-head'><div class='panel-title'>成熟词复习间隔</div><div class='panel-note'>仅 Reviewed 且有真实评分</div></div><div class='chart-box short'><canvas ref='intervalDist'></canvas></div></section>
+    </div>
+  </div>`
+};
 // ============================================================
 // Page 2: Academic Analysis
 // ============================================================
 const PageAcademic = {
   props: ['data'],
   setup(props) {
-    const forgettingCurve = ref(null), bjorkScatter = ref(null)
-    const expansionCurve = ref(null), diffZone = ref(null), efficiency = ref(null)
-    let charts = []
-
-    const destroyCharts = () => { charts.forEach(c => c?.destroy()); charts = [] }
-
-    // ---- scope toggle (2026-10-18): all books / current book ----
-    const allData = props.data?.page2
-    const scope = ref('all')
-    const scopeData = computed(() => (scope.value === 'current' && allData && allData.currentScope)
-      ? allData.currentScope : allData)
-
-    const render = () => nextTick(() => {
-        const d = scopeData.value
-        if (!d) return
-        try {
-
-        // ── 复习结果分布（按当前间隔分组，100% 堆叠柱） ──
-        // 旧实现画「正确率随间隔衰减的曲线 + 指数拟合」，但库里只保存每个词最近一次评分，
-        // 且间隔是答对才扩张的，长间隔样本天然高正确率（生存偏差），实测曲线是上升的。
-        // 这里改为如实呈现每一档里评分的构成。
-        if (forgettingCurve.value) {
-          const ctx = forgettingCurve.value.getContext('2d')
-          const rows = d.forgettingData
-          const share = (k) => rows.map(r => r.count ? +(r[k] / r.count * 100).toFixed(1) : 0)
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: rows.map(x => x.label),
-              datasets: [
-                { label: 'Again ≤0.5', data: share('again'), backgroundColor: 'rgba(255, 51, 85, 0.75)' },
-                { label: 'Hard 0.7', data: share('hard'), backgroundColor: 'rgba(255, 200, 60, 0.75)' },
-                { label: 'Good 0.8', data: share('good'), backgroundColor: 'rgba(0, 240, 255, 0.6)' },
-                { label: 'Easy 1.0', data: share('easy'), backgroundColor: 'rgba(0, 255, 136, 0.6)' }
-              ]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: {
-                legend: { position: 'bottom', labels: { usePointStyle: true, color: '#9090B0', font: {size: 10}, boxWidth: 8 } },
-                tooltip: { callbacks: {
-                  label: (ctx) => {
-                    const key = ['again', 'hard', 'good', 'easy'][ctx.datasetIndex]
-                    const r = rows[ctx.dataIndex]
-                    return ctx.dataset.label + ': ' + r[key] + ' 词 (' + ctx.raw + '%)'
-                  },
-                  footer: (items) => {
-                    const r = rows[items[0].dataIndex]
-                    return '该档共 ' + r.count + ' 词 · 通过率 ' + (r.passRate === null ? '—' : r.passRate + '%')
-                  }
-                } }
-              },
-              scales: {
-                x: { stacked: true, ticks: { color: '#6060A0',
-                     callback: (v, i) => rows[i].label + ' · ' + rows[i].count } },
-                y: { stacked: true, min: 0, max: 100, ticks: { color: '#6060A0', callback: v => v + '%' } }
-              }
-            }
-          }); charts.push(c)
-        }
-
-        // ── Bjork 散点：复习间隔 × 最近一次评分 ──
-        if (bjorkScatter.value) {
-          const ctx = bjorkScatter.value.getContext('2d')
-          const pts = d.bjorkPoints
-          const mk = (arr) => arr.map(p => ({ x: p.interval, y: p.score, word: p.word, difficulty: p.difficulty }))
-          const c = new Chart(ctx, {
-            type: 'scatter',
-            data: {
-              datasets: [
-                { label: '已学完', data: mk(pts.filter(p => p.status === 5)), backgroundColor: 'rgba(0, 240, 255, 0.45)', pointRadius: 3 },
-                { label: '学习中 / 重学', data: mk(pts.filter(p => p.status !== 5)), backgroundColor: 'rgba(255, 0, 255, 0.6)', pointRadius: 4 }
-              ]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: {
-                legend: { position: 'bottom', labels: { usePointStyle: true, color: '#9090B0' } },
-                tooltip: { callbacks: { label: (ctx) => {
-                  const r = ctx.raw
-                  return r.word + ': 间隔 ' + r.x + ' 天 · 评分 ' + r.y + ' · D=' + r.difficulty
-                } } }
-              },
-              scales: {
-                x: { type: 'logarithmic',
-                     title: { display: true, text: '当前复习间隔（天，对数轴）', color: '#6060A0' },
-                     ticks: { color: '#6060A0', maxRotation: 0, autoSkip: true,
-                              callback: v => (v === 1 || v === 3 || v === 10 || v === 30 || v === 100 || v === 300) ? v + '天' : '' } },
-                y: { title: { display: true, text: '最近一次评分', color: '#6060A0' }, min: 0, max: 1.05, ticks: { color: '#6060A0' } }
-              }
-            }
-          }); charts.push(c)
-        }
-
-        // ── 间隔扩张曲线（按难度档） ──
-        if (expansionCurve.value) {
-          const ctx = expansionCurve.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: d.expansionCurve.map(x => x.label),
-              datasets: [
-                { label: '平均间隔(天)', data: d.expansionCurve.map(x => x.avgInterval), backgroundColor: 'rgba(0, 240, 255, 0.38)' },
-                { label: '中位间隔(天)', data: d.expansionCurve.map(x => x.medianInterval), backgroundColor: 'rgba(255, 0, 255, 0.35)' }
-              ]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: { label: (ctx) => {
-                  const r = d.expansionCurve[ctx.dataIndex]
-                  return ctx.dataset.label + ': ' + ctx.raw + ' 天（' + r.count + ' 词）'
-                } } }
-              },
-              scales: { y: { beginAtZero: true, ticks: { color: '#6060A0', callback: v => v + '天' } },
-                        x: { ticks: { color: '#6060A0' } } }
-            }
-          }); charts.push(c)
-        }
-
-        // ── 难度分布 ──
-        if (diffZone.value) {
-          const ctx = diffZone.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: d.diffBucketsDetailed.map(x => x.label),
-              datasets: [{
-                label: '词数', data: d.diffBucketsDetailed.map(x => x.count),
-                backgroundColor: d.diffBucketsDetailed.map(x =>
-                  x.desirable ? 'rgba(255, 0, 255, 0.6)' : 'rgba(0, 240, 255, 0.3)'),
-                borderRadius: 2
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: { y: { beginAtZero: true, ticks: { color: '#6060A0' } }, x: { ticks: { color: '#6060A0' } } }
-            }
-          }); charts.push(c)
-        }
-
-        // ── 学习效率指数 ──
-        if (efficiency.value) {
-          const ctx = efficiency.value.getContext('2d')
-          const c = new Chart(ctx, {
-            type: 'line',
-            data: {
-              labels: d.efficiencyTimeline.map(r => r.date.slice(5)),
-              datasets: [{
-                label: '效率指数', data: d.efficiencyTimeline.map(r => r.efficiency),
-                borderColor: '#FFC83C', borderWidth: 2, tension: 0.3,
-                pointRadius: 2, pointBackgroundColor: '#FFC83C', fill: false, spanGaps: true
-              }]
-            },
-            options: {
-              responsive: true, maintainAspectRatio: false,
-              plugins: {
-                legend: { display: false },
-                tooltip: { callbacks: { label: (ctx) => {
-                  const r = d.efficiencyTimeline[ctx.dataIndex]
-                  return '效率 ' + Math.round(r.efficiency * 100) + '% · 复习 ' + r.reviewed + ' 词'
-                } } }
-              },
-              scales: { y: { beginAtZero: false, grace: '10%', ticks: { color: '#6060A0', callback: v => Math.round(v * 100) + '%' } },
-                        x: { ticks: { color: '#6060A0', maxTicksLimit: 12 } } }
-            }
-          }); charts.push(c)
-        }
-      } catch(e) { console.error('Academic charts:', e) }
-    })
-
-    onMounted(render)
-    watch(scope, () => { destroyCharts(); render() })
-
-    onBeforeUnmount(destroyCharts)
-
-    return { forgettingCurve, bjorkScatter, expansionCurve, diffZone, efficiency, scope, allData, d: scopeData }
-  },
-  template: `
-<div class="page page-academic">
-  <header class="page-head">
-    <div>
-      <h2>学术<span class="page-kana">ACADEMIC / 記憶モデル</span></h2>
-      <p class="page-desc">复习结果分布、Bjork 双维模型与间隔扩张的结构性观察</p>
-    </div>
-    <div class="scope-switch">
-      <span class="scope-label">统计范围</span>
-      <button class="scope-btn" :class="{ active: scope === 'all' }" @click="scope = 'all'">
-        全部词库 · {{ allData.totalWords }} 词 · {{ allData.bookCount }} 库
-      </button>
-      <button class="scope-btn" :class="{ active: scope === 'current' }" @click="scope = 'current'">
-        当前词库 · {{ (allData.currentScope || {}).totalWords || 0 }} 词
-      </button>
-    </div>
-  </header>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">01</span><span class="sec-title">复习结果</span><i class="sec-line"></i><span class="sec-jp">復習結果</span></div>
-    <div class="chart-card full-width">
-      <h3>复习结果分布 · 按当前间隔分组</h3>
-      <div class="chart-wrap"><canvas ref="forgettingCurve"></canvas></div>
-      <p class="citation">100% 堆叠：每一档间隔里，最近一次评分分别是 Again / Hard / Good / Easy 的比例。数据库只保存每个词「最近一次」的评分，而间隔是答对后才扩张的，所以长间隔档天然偏高（生存偏差）——这张图描述的是复习结果分布，不能用来推算遗忘速率或半衰期。统计范围可在页首切换（全部词库 / 当前词库）。</p>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">02</span><span class="sec-title">记忆强度</span><i class="sec-line"></i><span class="sec-jp">記憶モデル</span></div>
-    <div class="chart-grid-2x2">
-      <div class="chart-card">
-        <h3>Bjork 双维模型 · 存储 vs 提取强度</h3>
-        <div class="chart-wrap"><canvas ref="bjorkScatter"></canvas></div>
-        <p class="citation">Bjork &amp; Bjork (1992) New Theory of Disuse · 横轴 = 当前复习间隔(天，对数轴) · 纵轴 = 最近一次评分 · 每个点是一个单词</p>
-      </div>
-      <div class="chart-card">
-        <h3>间隔扩张曲线</h3>
-        <div class="chart-wrap"><canvas ref="expansionCurve"></canvas></div>
-        <p class="citation">横轴 = SM2 难度档（0 = 最易，1 = 最难） · 纵轴 = 复习间隔(天) · 难度越低的词间隔被扩张得越长</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">03</span><span class="sec-title">难度与效率</span><i class="sec-line"></i><span class="sec-jp">難易度</span></div>
-    <div class="chart-grid-2x2">
-      <div class="chart-card">
-        <h3>难度分布 · <span style="color:var(--neon-magenta);">合意难度区</span></h3>
-        <div class="chart-wrap"><canvas ref="diffZone"></canvas></div>
-        <p class="citation">Bjork (1994): 最佳学习发生在 difficulty 0.15-0.35 区间 · 品红柱 = 与合意区有重叠的档位</p>
-      </div>
-      <div class="chart-card">
-        <h3>学习效率指数</h3>
-        <div class="chart-wrap"><canvas ref="efficiency"></canvas></div>
-        <p class="citation">效率 = (Easy+Good)/Total · 纵轴自动缩放以便看出波动；接近 100% 说明当天几乎没有 Again/Hard</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec">
-    <div class="sec-head"><span class="sec-num">04</span><span class="sec-title">节律与顽固词</span><i class="sec-line"></i><span class="sec-jp">リズム</span></div>
-    <div class="chart-grid-2x2">
-      <div class="chart-card">
-        <h3>周节律热力图 <span class="h3-note">颜色越绿 = 正确率越高，红色 = 需关注</span></h3>
-        <div class="rhythm-matrix">
-          <div class="rhythm-row" style="margin-bottom:2px;">
-            <span class="rhythm-label"></span>
-            <span v-for="wd in d.weekdayNames" :key="'h' + wd" style="text-align:center;font-size:9px;letter-spacing:1px;color:var(--text-dim);">{{ wd }}</span>
-          </div>
-          <div v-for="row in d.rhythmMatrix" :key="row.week" class="rhythm-row">
-            <span class="rhythm-label">{{ row.week.slice(5) }}</span>
-            <div v-for="wd in d.weekdayNames" :key="wd"
-                 class="rhythm-cell"
-                 :style="{ background: getHeatColor(row[wd]), color: row[wd] !== null ? '#fff' : 'var(--text-dim)' }"
-                 :title="row[wd] !== null ? row[wd] + '%' : '无数据'">
-              {{ row[wd] !== null ? Math.round(row[wd]) : '·' }}
-            </div>
-          </div>
-        </div>
-        <p class="citation" style="margin-top:10px;">行 = 自然周 · 列 = 周一至周日 · 单元内数字为该日正确率</p>
-      </div>
-      <div class="chart-card">
-        <h3>顽固词 Top {{ d.hardWords.length }}<span class="h3-note">{{ scope === 'all' ? '全库' : '本词库' }} {{ d.lapseCount }} / {{ d.totalWords }} 词 · {{ d.bookCount }} 个词库</span></h3>
-        <table class="word-table">
-          <thead><tr><th>#</th><th>单词</th><th>释义</th><th>难度</th><th>间隔</th><th>Score</th></tr></thead>
-          <tbody>
-            <tr v-if="!d.hardWords.length"><td colspan="6" style="color:var(--text-dim);text-align:center;padding:18px 0;">本词库暂无顽固词（评分均 ≥ 90%、难度均 &lt; 0.30、间隔均 &gt; 7 天，且全部已学完）</td></tr>
-            <tr v-for="(w, i) in d.hardWords" :key="w.word">
-              <td style="color:var(--text-dim);">{{ i + 1 }}</td>
-              <td class="word-col">{{ w.word }}</td>
-              <td style="color:var(--text-dim);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" :title="w.tranCN">{{ w.tranCN }}</td>
-              <td :class="w.difficulty > 0.3 ? 'diff-high' : 'diff-mid'">{{ w.difficulty.toFixed(3) }}</td>
-              <td>{{ w.interval }}天</td>
-              <td>{{ (w.score * 100).toFixed(0) }}%</td>
-            </tr>
-          </tbody>
-        </table>
-        <p class="citation" style="margin-top:8px;">判定：最近一次评分 &lt; 80%（Hard / Again）· 或 评分 &lt; 90%（只是 Good）且 难度 ≥ 0.30 或 间隔 ≤ 7 天 · 或 难度 ≥ 0.45 · 或 仍在学习/重学阶段 —— 按「顽固度」（评分 60% + 难度 40%）取前 15</p>
-      </div>
-    </div>
-  </section>
-</div></div>`,
-  methods: {
-    getHeatColor(rate) {
-      if (rate === null || rate === undefined) return 'rgba(255,255,255,0.02)'
-      if (rate >= 95) return 'rgba(0, 255, 136, 0.7)'
-      if (rate >= 85) return 'rgba(0, 240, 255, 0.55)'
-      if (rate >= 70) return 'rgba(255, 200, 60, 0.45)'
-      if (rate >= 50) return 'rgba(255, 51, 85, 0.4)'
-      return 'rgba(255, 51, 85, 0.25)'
+    const scope = ref('current');
+    const d = computed(() => scope.value === 'current' ? props.data.page2.currentScope : props.data.page2);
+    const forgettingChart = ref(null), bjorkScatter = ref(null), difficultyDetail = ref(null),
+      efficiencyChart = ref(null), expansionChart = ref(null);
+    let charts = [];
+    const C = {cyan:'#36f5e8',magenta:'#ff4fd8',amber:'#ffca68',green:'#5dffb0',red:'#ff6780',blue:'#6f8cff',grid:'rgba(130,156,198,.07)',tick:'#7283a4'};
+    const base = () => ({responsive:true,maintainAspectRatio:false,animation:{duration:450},
+      plugins:{legend:{labels:{color:C.tick,font:{family:'Rajdhani',size:11},boxWidth:10,boxHeight:10}},
+        tooltip:{backgroundColor:'rgba(5,10,23,.96)',borderColor:'rgba(54,245,232,.2)',borderWidth:1,titleColor:'#eef4ff',bodyColor:'#b7c4df',padding:11}},
+      scales:{x:{ticks:{color:C.tick,font:{size:10}},grid:{color:C.grid}},y:{beginAtZero:true,ticks:{color:C.tick,font:{size:10}},grid:{color:C.grid}}}});
+    function add(el,cfg){if(el.value)charts.push(new Chart(el.value.getContext('2d'),cfg));}
+    const rhythmMax = computed(() => Math.max(1,...d.value.rhythmMatrix.flatMap(r => d.value.weekdayNames.map(w => r[w]||0))));
+    function heatVolume(v){ if(!v)return {background:'rgba(80,106,145,.05)',color:'#52627f'}; const a=.2+.75*(v/rhythmMax.value); return {background:`rgba(54,245,232,${a})`,color:a>.48?'#06151b':'#b7c4df'}; }
+    function render(){
+      charts.forEach(c=>c.destroy());charts=[];const v=d.value;
+      const fg=v.forgettingData, fd=fg.map(x=>x.count?Math.round(x.again/x.count*1000)/10:0),
+        fh=fg.map(x=>x.count?Math.round(x.hard/x.count*1000)/10:0),
+        fgood=fg.map(x=>x.count?Math.round(x.good/x.count*1000)/10:0),
+        fe=fg.map(x=>x.count?Math.round(x.easy/x.count*1000)/10:0);
+      const fo=base();fo.scales.x.stacked=true;fo.scales.y={stacked:true,max:100,ticks:{color:C.tick,callback:x=>x+'%'},grid:{color:C.grid}};
+      fo.plugins.tooltip.callbacks={afterBody:items=>{const x=fg[items[0].dataIndex];return '样本 '+x.count+' 词 · 通过率 '+(x.passRate==null?'无数据':x.passRate+'%');}};
+      add(forgettingChart,{type:'bar',data:{labels:fg.map(x=>x.label),datasets:[
+        {label:'Easy',data:fe,backgroundColor:'rgba(93,255,176,.75)',stack:'s'},
+        {label:'Good',data:fgood,backgroundColor:'rgba(54,245,232,.68)',stack:'s'},
+        {label:'Hard',data:fh,backgroundColor:'rgba(255,202,104,.75)',stack:'s'},
+        {label:'Again',data:fd,backgroundColor:'rgba(255,103,128,.75)',stack:'s'}]},options:fo});
+      const so=base();so.scales.x.title={display:true,text:'当前复习间隔（天）',color:C.tick};so.scales.y={min:.4,max:1.05,ticks:{color:C.tick},grid:{color:C.grid},title:{display:true,text:'最近评分',color:C.tick}};
+      so.plugins.legend.display=false;so.plugins.tooltip.callbacks={title:items=>items[0].raw.word,label:c=>`间隔 ${c.raw.interval}天 · 评分 ${c.raw.score} · 难度 ${c.raw.difficulty}`};
+      add(bjorkScatter,{type:'scatter',data:{datasets:[{data:v.bjorkPoints.map(x=>({...x,x:x.interval,y:x.score})),
+        backgroundColor:v.bjorkPoints.map(x=>x.score>=.8?'rgba(54,245,232,.48)':x.score>=.7?'rgba(255,202,104,.55)':'rgba(255,103,128,.58)'),
+        pointRadius:v.bjorkPoints.map(x=>3+Math.min(4,x.difficulty*6)),pointHoverRadius:7}]},options:so});
+      const dbo=base();dbo.plugins.legend.display=false;
+      add(difficultyDetail,{type:'bar',data:{labels:v.diffBucketsDetailed.map(x=>x.label),datasets:[{data:v.diffBucketsDetailed.map(x=>x.count),
+        backgroundColor:v.diffBucketsDetailed.map(x=>x.desirable?'rgba(54,245,232,.58)':'rgba(111,140,255,.4)'),borderColor:v.diffBucketsDetailed.map(x=>x.desirable?C.cyan:C.blue),borderWidth:1,borderRadius:3}]},options:dbo});
+      const et=v.efficiencyTimeline,eo=base();eo.scales.y={min:.4,max:1,ticks:{color:C.tick,callback:x=>Math.round(x*100)+'%'},grid:{color:C.grid}};
+      eo.plugins.tooltip.callbacks={label:c=>c.dataset.label+': '+(c.parsed.y==null?'无评分':(c.parsed.y*100).toFixed(1)+'%')};
+      add(efficiencyChart,{type:'line',data:{labels:et.map(x=>x.date.slice(5)),datasets:[
+        {label:'当日回忆质量',data:et.map(x=>x.quality),borderColor:'rgba(111,140,255,.3)',pointRadius:2,pointBackgroundColor:C.blue,spanGaps:true,tension:.3},
+        {label:'7日回忆质量',data:et.map(x=>x.quality7),borderColor:C.magenta,pointRadius:0,borderWidth:2.5,spanGaps:true,tension:.35}]},options:eo});
+      const ec=v.expansionCurve,exo=base();
+      add(expansionChart,{type:'bar',data:{labels:ec.map(x=>x.label),datasets:[
+        {label:'平均间隔',data:ec.map(x=>x.avgInterval),backgroundColor:'rgba(54,245,232,.5)',borderColor:C.cyan,borderWidth:1,borderRadius:3},
+        {label:'中位间隔',data:ec.map(x=>x.medianInterval),backgroundColor:'rgba(255,79,216,.42)',borderColor:C.magenta,borderWidth:1,borderRadius:3}]},options:exo});
     }
-  }
-}
-
-// ============================================================
-// AI Essay History (2026-07-22)
-// ============================================================
+    onMounted(render);watch(scope,render);
+    return {scope,d,forgettingChart,bjorkScatter,difficultyDetail,efficiencyChart,expansionChart,heatVolume};
+  },
+  template: `<div class='page page-academic'>
+    <div class='page-head'><div><div class='page-kana'>記憶診断 / DIAGNOSTICS</div><h1 class='page-title'>记忆诊断</h1>
+      <p class='page-desc'>从最近评分、难度与间隔定位薄弱词；不把快照包装成遗忘曲线。</p></div>
+      <div class='scope-switch'><button :class='{active:scope==="current"}' class='scope-btn' @click='scope="current"'>当前词库</button><button :class='{active:scope==="all"}' class='scope-btn' @click='scope="all"'>全部词库</button></div></div>
+    <div class='diag-stats'><div class='diag-stat'><div class='v'>{{d.summary.matureCount.toLocaleString()}}</div><div class='l'>成熟已评分词</div></div>
+      <div class='diag-stat'><div class='v'>{{d.summary.retention.toFixed(1)}}%</div><div class='l'>Good / Easy 保持率</div></div>
+      <div class='diag-stat'><div class='v' style='color:var(--neon-magenta)'>{{d.summary.weakCount.toLocaleString()}}</div><div class='l'>薄弱词 · 失败或高难度</div></div>
+      <div class='diag-stat'><div class='v' style='color:var(--neon-blue)'>{{d.summary.medianInterval}}天</div><div class='l'>成熟词中位复习间隔</div></div></div>
+    <div class='bento-grid'>
+      <section class='bento-panel span-12'><div class='panel-head'><div class='panel-title'>不同复习间隔的最近回忆结果</div><div class='panel-note'>只含 Reviewed 已评分词 · 不是记忆保持率随时间的衰减曲线</div></div><div class='chart-box short'><canvas ref='forgettingChart'></canvas></div></section>
+      <section class='bento-panel span-7'><div class='panel-head'><div class='panel-title'>记忆稳定性 × 最近评分</div><div class='panel-note'>每个点是一张成熟词卡</div></div><div class='chart-box tall'><canvas ref='bjorkScatter'></canvas></div></section>
+      <section class='bento-panel span-5'><div class='panel-head'><div class='panel-title'>难度 → 复习间隔</div><div class='panel-note'>均值与中位数并列，避免长尾误导</div></div><div class='chart-box tall'><canvas ref='expansionChart'></canvas></div></section>
+      <section class='bento-panel span-5'><div class='panel-head'><div class='panel-title'>难度分布</div><div class='panel-note'>0.15–0.35 仅作观察区，不是拟合目标</div></div><div class='chart-box short'><canvas ref='difficultyDetail'></canvas></div></section>
+      <section class='bento-panel span-7'><div class='panel-head'><div class='panel-title'>回忆质量趋势</div><div class='panel-note'>Again .5 / Hard .7 / Good .8 / Easy 1.0 · 7日聚合</div></div><div class='chart-box short'><canvas ref='efficiencyChart'></canvas></div></section>
+      <section class='bento-panel span-7'><div class='panel-head'><div class='panel-title'>近8周学习量节律</div><div class='panel-note'>颜色 = 词次 · 悬停查看当日通过率</div></div>
+        <table class='rhythm-table'><thead><tr><th>周</th><th v-for='w in d.weekdayNames' :key='w'>{{w}}</th></tr></thead><tbody>
+          <tr v-for='row in d.rhythmMatrix' :key='row.week'><td class='week-label'>{{row.week}}</td><td v-for='w in d.weekdayNames' :key='w' :style='heatVolume(row[w])' :title='row[w]+" 词次"+(row[w+"Accuracy"]==null?"":" · 通过率 "+row[w+"Accuracy"]+"%")'>{{row[w]||''}}</td></tr>
+        </tbody></table></section>
+      <section class='bento-panel span-5'><div class='panel-head'><div class='panel-title'>优先攻克 · 薄弱词</div><div class='panel-note'>共 {{d.lapseCount}} 词</div></div>
+        <div class='weak-list'><div class='weak-item' v-for='w in d.hardWords' :key='w.word+w.book'><div><div class='weak-word'>{{w.word}}</div><div class='weak-reason'>{{w.reason}}</div></div>
+          <div style='font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap'>{{w.pos}} {{w.tranCN}}</div>
+          <div class='weak-metrics'>难度 <b>{{w.difficulty.toFixed(2)}}</b><br>评分 {{w.score}} · {{w.interval}}天</div></div>
+          <div v-if='!d.hardWords.length' class='empty-state'>当前范围没有符合口径的薄弱词</div></div>
+      </section>
+    </div>
+  </div>`
+};
 const PageEssays = {
   props: ['data'],
   setup(props) {
@@ -2921,11 +2497,9 @@ const PagePlaceholder = {
 const App = {
   setup() {
     const tabs = [
-      { id: 'overview', label: '⚡ 概览', available: true },
-      { id: 'academic', label: '🧬 学术', available: true },
-      { id: 'essay', label: '🤖 AI 短文', available: true },
-      { id: 'galaxy', label: '🌌 词汇星系', available: false },
-      { id: 'insight', label: '🧠 深度洞察', available: false },
+      { id: 'overview', label: '⚡ 驾驶舱', available: true },
+      { id: 'academic', label: '◈ 记忆诊断', available: true },
+      { id: 'essay', label: '▤ AI 短文', available: true },
     ]
 
     const currentTab = ref('overview')

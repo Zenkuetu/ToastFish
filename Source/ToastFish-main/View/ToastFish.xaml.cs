@@ -219,307 +219,299 @@ namespace ToastFish
             this.Show();
         }
 
-        #region 托盘右键菜单
+         #region 托盘右键菜单
 
-        System.Windows.Forms.ToolStripMenuItem Begin = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem Settings = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetNumber = new System.Windows.Forms.ToolStripMenuItem();
-        // 读音口音（#125）：原来是「英标类型」+ 1/2 数字输入框，改成两个勾选项
-        System.Windows.Forms.ToolStripMenuItem SetAccent = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem AccentUS = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem AccentUK = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem ImportWords = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SelectBook = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SelectJpBook = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem RandomTest = new System.Windows.Forms.ToolStripMenuItem();
+        // 菜单只在启动时构建一次。这里保留处理器需要读写的叶子引用，以及构建时创建一次的资源。
+        // 书项和 AI 服务商项分别由显式列表统一管理勾选，不再依赖根/子菜单索引或已退场的父容器。
+        private ContextMenuStrip _trayMenu;
+        private System.Drawing.Font _trayBeginFont;
+        private List<ToolStripMenuItem> _bookItems;
+        private List<ToolStripMenuItem> _providerItems;
+        private ToolStripMenuItem _beginItem;
+        private ToolStripMenuItem _recallModeItem;
+        private ToolStripMenuItem _autoPlayItem;
+        private ToolStripMenuItem _autoLogItem;
+        private ToolStripMenuItem _aiEssayItem;
+        private ToolStripMenuItem _aiModelItem;
+        private ToolStripMenuItem _testModeItem;
+        private ToolStripMenuItem _autoStartItem;
+        private ToolStripMenuItem AccentUS;
+        private ToolStripMenuItem AccentUK;
+        private ToolStripMenuItem SetAiKey;
+        private ToolStripMenuItem ClearAiKey;
+        private ToolStripMenuItem SetAiFastModel;
+        private ToolStripMenuItem SetAiReasonModel;
 
-        System.Windows.Forms.ToolStripMenuItem GotoHtml = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem Dashboard = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem Start = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem ExitMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+        private static ToolStripMenuItem CreateTrayItem(string text, EventHandler onClick)
+        {
+            var item = new ToolStripMenuItem(text);
+            item.Click += onClick;
+            return item;
+        }
 
-        System.Windows.Forms.ToolStripMenuItem SetAutoPlay = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetRecallMode = new System.Windows.Forms.ToolStripMenuItem();   // #136 两步记忆
-        System.Windows.Forms.ToolStripMenuItem SetAutoLog = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetAiEssay = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetAiModel = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetAiKey = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem ClearAiKey = new System.Windows.Forms.ToolStripMenuItem(); // #155 清除 Key 入口
-        System.Windows.Forms.ToolStripMenuItem SetAiProvider = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetAiModels = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetAiFastModel = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetAiReasonModel = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem SetTestMode = new System.Windows.Forms.ToolStripMenuItem();
-        System.Windows.Forms.ToolStripMenuItem CheckUpdate = new System.Windows.Forms.ToolStripMenuItem();
+        private static ToolStripSeparator CreateTraySeparator()
+        {
+            return new ToolStripSeparator();
+        }
+
+        private ToolStripMenuItem CreateBookItem(string text, string tableName)
+        {
+            var item = CreateTrayItem(text, SelectBook_Click);
+            item.Tag = tableName;
+            _bookItems.Add(item);
+            return item;
+        }
+
+        /// <summary>菜单标签里的字面 &amp; 要写成 &amp;&amp;，否则会被 ToolStrip 当成访问键。</summary>
+        private static string EscapeMenuText(string value)
+        {
+            return (value ?? "").Replace("&", "&&");
+        }
+
+        private static string FormatFastModelText()
+        {
+            return "快速模型名（" + EscapeMenuText(Model.Ai.AiConfig.Model) + "）…";
+        }
+
+        private static string FormatReasonModelText()
+        {
+            return "推理模型名（" + EscapeMenuText(Model.Ai.AiConfig.ReasonModel) + "）…";
+        }
+
+        private static string FormatSetAiKeyText()
+        {
+            return "设置 " + EscapeMenuText(Model.Ai.AiConfig.ProviderName) + " Key…";
+        }
+
+        private static string FormatClearAiKeyText()
+        {
+            return "清除 " + EscapeMenuText(Model.Ai.AiConfig.ProviderName) + " Key…";
+        }
+
+        private void RefreshAiProviderMenuText()
+        {
+            SetAiKey.Text = FormatSetAiKeyText();
+            ClearAiKey.Text = FormatClearAiKeyText();
+        }
 
         // 更新检查：启动后延迟多久开始静默检查 GitHub（毫秒）
         private const int UPDATE_CHECK_DELAY_MS = 15000;
         private new void ContextMenu()
         {
-            ContextMenuStrip Cms = new ContextMenuStrip();
+            var cms = new ContextMenuStrip();
+            _trayMenu = cms;
+            Vm.notifyIcon.ContextMenuStrip = cms;
 
-            Vm.notifyIcon.ContextMenuStrip = Cms;
+            // 先读取已持久化的 AI 配置，让服务商勾选、Key 命令与模型名在首次展开前就是真实值。
+            Model.Ai.AiConfig.Load();
+            BuildTrayMenuLayout(cms);
+            InitializeTrayMenuState();
+        }
 
+        /// <summary>
+        /// 一次性创建菜单树并绑定原处理器：根 9 项 / 4 条分隔线，六个纯展开父项，最多两级。
+        /// 原生 ToolStripMenuItem / ToolStripSeparator / 默认 renderer；只有开始学习使用派生粗体。
+        /// 这里不执行命令；需要业务副作用的初始化留在 InitializeTrayMenuState。
+        /// </summary>
+        private void BuildTrayMenuLayout(ContextMenuStrip cms)
+        {
+            _bookItems = new List<ToolStripMenuItem>();
+            _providerItems = new List<ToolStripMenuItem>();
 
-            Begin.Text = "开始！";
-            Begin.Click += new EventHandler(Begin_Click);
-            Settings.Text = "参数设置";
+            // ── 主行动：根首、唯一粗体、直达 ──
+            _beginItem = CreateTrayItem("开始学习(&S)", Begin_Click);
+            _trayBeginFont = new System.Drawing.Font(cms.Font, System.Drawing.FontStyle.Bold);
+            _beginItem.Font = _trayBeginFont;
 
+            // ── 内容、练习与成果 ──
+            var selectBooks = new ToolStripMenuItem("选择词书(&B)");
+            selectBooks.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                CreateBookItem("四级核心词汇", "CET4_1"),
+                CreateBookItem("四级完整词汇", "CET4_3"),
+                CreateBookItem("六级核心词汇", "CET6_1"),
+                CreateBookItem("六级完整词汇", "CET6_3"),
+                CreateTraySeparator(),
+                CreateBookItem("GMAT词汇", "GMAT_3"),
+                CreateBookItem("GRE词汇", "GRE_2"),
+                CreateBookItem("IELTS词汇", "IELTS_3"),
+                CreateBookItem("TOEFL词汇", "TOEFL_2"),
+                CreateBookItem("SAT词汇", "SAT_2"),
+                CreateTraySeparator(),
+                CreateBookItem("考研必考词汇", "KaoYan_1"),
+                CreateBookItem("考研完整词汇", "KaoYan_2"),
+                CreateBookItem("考研词频词汇", "KaoYan_3"),
+                CreateTraySeparator(),
+                CreateBookItem("专四真题高频词", "Level4_1"),
+                CreateBookItem("专四核心词汇", "Level4luan_2"),
+                CreateBookItem("专八真题高频词", "Level8_1"),
+                CreateBookItem("专八核心词汇", "Level8luan_2"),
+                CreateTraySeparator(),
+                CreateBookItem("顺序五十音", "Goin"),
+                CreateBookItem("标准日本语中级词汇", "StdJp_Mid"),
+                CreateTraySeparator(),
+                CreateTrayItem("导入单词并开始学习…", ImportWords_Click),
+            });
 
-            SetNumber.Text = "单词个数";
-            SetNumber.Click += new EventHandler(SetNumber_Click);
+            var practice = new ToolStripMenuItem("练习(&P)");
+            // #145：热键被占用时的兜底入口。标题稳定，真实生效组合只显示在原生右对齐显示列。
+            var practiceItem = CreateTrayItem("短文练习…",
+                (s, e) => Model.PushControl.PassagePractice.Begin());
+            practiceItem.ShortcutKeyDisplayString = _practiceKeyLabel.Length > 0 ? _practiceKeyLabel : null;
+            practice.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                practiceItem,
+                CreateTraySeparator(),
+                CreateTrayItem("随机单词测试", RandomWordTest_Click),
+                CreateTrayItem("随机五十音测试", RandomGoinTest_Click),
+                CreateTrayItem("随机日语单词测试", RandomJpWordTest_Click),
+            });
 
-            SetAccent.Text = "读音口音（" + AccentLabel(Select.ENG_TYPE) + "）";
-            AccentUS.Text = "美式发音 US";
-            AccentUK.Text = "英式发音 UK";
-            AccentUS.Click += new EventHandler((s, e) => ApplyAccent(1));
-            AccentUK.Click += new EventHandler((s, e) => ApplyAccent(2));
+            var dashboard = CreateTrayItem("学习报告(&R)", Dashboard_Click);
+
+            // ── 我的学习方式：每轮偏好与联网 AI 凭证/模型分开 ──
+            var preference = new ToolStripMenuItem("学习偏好(&F)");
+            _recallModeItem = CreateTrayItem("两步记忆（先只看单词）", RecallMode_Click);
+            _autoPlayItem = CreateTrayItem("自动播放", AutoPlay_Click);
+            AccentUS = CreateTrayItem("美式发音与音标（US）", (s, e) => ApplyAccent(1));
+            AccentUK = CreateTrayItem("英式发音与音标（UK）", (s, e) => ApplyAccent(2));
+            _autoLogItem = CreateTrayItem("自动导出学习日志", AutoLog_Click);
+            preference.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                CreateTrayItem("每轮单词个数…", SetNumber_Click),
+                _recallModeItem,
+                _autoPlayItem,
+                CreateTraySeparator(),
+                AccentUS,
+                AccentUK,
+                CreateTraySeparator(),
+                _autoLogItem,
+            });
+
+            var aiSettings = new ToolStripMenuItem("AI 设置(&A)");
+            _aiEssayItem = CreateTrayItem("学后 AI 短文", AiEssay_Click);
+            _aiModelItem = CreateTrayItem("AI 短文使用推理模型", AiModel_Click);
+            _providerItems.Add(MakeProviderItem("DeepSeek", Model.Ai.AiConfig.ProviderDeepSeek));
+            _providerItems.Add(MakeProviderItem("Kimi（开放平台）", Model.Ai.AiConfig.ProviderKimi));
+            _providerItems.Add(MakeProviderItem("Kimi Code 订阅", Model.Ai.AiConfig.ProviderKimiCode));
+            _providerItems.Add(MakeProviderItem("自定义（兼容 OpenAI）", Model.Ai.AiConfig.ProviderCustom));
+            SetAiKey = CreateTrayItem(FormatSetAiKeyText(), AiKey_Click);
+            ClearAiKey = CreateTrayItem(FormatClearAiKeyText(), ClearAiKey_Click);
+            SetAiFastModel = MakeModelItem(FormatFastModelText(), false);
+            SetAiReasonModel = MakeModelItem(FormatReasonModelText(), true);
+            aiSettings.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                _aiEssayItem,
+                _aiModelItem,
+                CreateTraySeparator(),
+                _providerItems[0],
+                _providerItems[1],
+                _providerItems[2],
+                _providerItems[3],
+                CreateTraySeparator(),
+                SetAiKey,
+                ClearAiKey,
+                CreateTraySeparator(),
+                SetAiFastModel,
+                SetAiReasonModel,
+            });
+
+            // ── 系统维护与帮助 ──
+            var system = new ToolStripMenuItem("系统(&Y)");
+            _autoStartItem = CreateTrayItem("开机自动启动", Start_Click);
+            _testModeItem = CreateTrayItem("测试模式", TestMode_Click);
+            system.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                _autoStartItem,
+                _testModeItem,
+                CreateTraySeparator(),
+                CreateTrayItem("检查更新…", CheckUpdate_Click),
+                CreateTraySeparator(),
+                CreateTrayItem("重置当前词书进度…", ResetLearingStatus_Click),
+            });
+
+            var help = new ToolStripMenuItem("帮助(&H)");
+            help.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                CreateTrayItem("快捷键说明", ShortCuts_Click),
+                CreateTrayItem("使用说明", HowToUse_Click),
+                CreateTraySeparator(),
+                CreateTrayItem("官方网站", Site_Click),
+                CreateTrayItem("Star!!（彩蛋）", OpenPdf_Click),
+            });
+
+            // ── 离开：根底独立动作 ──
+            var exitItem = CreateTrayItem("退出 ToastFish(&X)", ExitApp_Click);
+
+            cms.Items.AddRange(new ToolStripItem[]
+            {
+                _beginItem,
+                CreateTraySeparator(),
+                selectBooks,
+                practice,
+                dashboard,
+                CreateTraySeparator(),
+                preference,
+                aiSettings,
+                CreateTraySeparator(),
+                system,
+                help,
+                CreateTraySeparator(),
+                exitItem,
+            });
+        }
+
+        /// <summary>
+        /// 按原初始化时点设置勾选初值与开机自启迁移；书项仍用原 PerformClick 触发选择处理器。
+        /// 只在 MainWindow 启动时调用，不在 Opening 刷新、查库或做新的 Enabled/Visible 判断。
+        /// </summary>
+        private void InitializeTrayMenuState()
+        {
             AccentUS.Checked = Select.ENG_TYPE == 1;
             AccentUK.Checked = Select.ENG_TYPE == 2;
-            SetAccent.DropDownItems.Add(AccentUS);
-            SetAccent.DropDownItems.Add(AccentUK);
+            _autoPlayItem.Checked = Select.AUTO_PLAY != 0;
+            _recallModeItem.Checked = Select.RECALL_MODE != 0;
+            _autoLogItem.Checked = Select.AUTO_LOG != 0;
+            _aiEssayItem.Checked = (Model.Ai.AiConfig.ReadingMode == 1);
+            _aiModelItem.Checked = (Model.Ai.AiConfig.ModelMode == 1);
+            _testModeItem.Checked = PushWords.TestMode;
+            _autoStartItem.Checked = AutoStartHelper.IsEnabled();
 
-            SetAutoPlay.Text="自动播放";
-            SetAutoPlay.Click += new EventHandler(AutoPlay_Click);
-            if (Select.AUTO_PLAY != 0)
-                SetAutoPlay.Checked = true;
-            else
-                SetAutoPlay.Checked = false;
-
-            // #136 两步记忆：开 = 先只显示单词+音标，按 1/2 才展开释义（默认开）
-            SetRecallMode.Text = "两步记忆（先只看单词）";
-            SetRecallMode.Click += new EventHandler(RecallMode_Click);
-            SetRecallMode.Checked = Select.RECALL_MODE != 0;
-
-            SetAutoLog.Text = "自动日志";
-            SetAutoLog.Click += new EventHandler(AutoLog_Click);
-            if (Select.AUTO_LOG != 0)
-                SetAutoLog.Checked = true;
-            else
-                SetAutoLog.Checked = false;
-
-            // 学后阅读模式切换：勾选 = AI 短文，不勾选 = 例句串读（默认）
-            Model.Ai.AiConfig.Load();
-            SetAiEssay.Text = "学后AI短文";
-            SetAiEssay.Click += new EventHandler(AiEssay_Click);
-            SetAiEssay.Checked = (Model.Ai.AiConfig.ReadingMode == 1);
-
-            // AI 模型切换：勾选 = 推理模型（pro 深度思考，不限字数），不勾选 = 快速模型（flash）
-            SetAiModel.Text = "AI短文用推理模型";
-            SetAiModel.Click += new EventHandler(AiModel_Click);
-            SetAiModel.Checked = (Model.Ai.AiConfig.ModelMode == 1);
-
-            // AI 模型名设置：任何服务商都能改快速/推理模型名，按服务商分别记忆（以后出模型不用改代码）
-            SetAiModels.Text = "设置 AI 模型名";
-            SetAiFastModel = MakeModelItem("快速模型名（" + Model.Ai.AiConfig.Model + "）", false);
-            SetAiReasonModel = MakeModelItem("推理模型名（" + Model.Ai.AiConfig.ReasonModel + "）", true);
-            SetAiModels.DropDownItems.Add(SetAiFastModel);
-            SetAiModels.DropDownItems.Add(SetAiReasonModel);
-
-            // AI 服务商切换：DeepSeek / Kimi（开放平台）/ Kimi Code 订阅 / 自定义（任意 OpenAI 兼容端点）
-            SetAiProvider.Text = "AI 服务商（" + Model.Ai.AiConfig.ProviderName + "）";
-            SetAiProvider.DropDownItems.Add(MakeProviderItem("DeepSeek", Model.Ai.AiConfig.ProviderDeepSeek));
-            SetAiProvider.DropDownItems.Add(MakeProviderItem("Kimi（开放平台）", Model.Ai.AiConfig.ProviderKimi));
-            SetAiProvider.DropDownItems.Add(MakeProviderItem("Kimi Code 订阅", Model.Ai.AiConfig.ProviderKimiCode));
-            SetAiProvider.DropDownItems.Add(MakeProviderItem("自定义（兼容 OpenAI）", Model.Ai.AiConfig.ProviderCustom));
-
-            SetAiKey.Text = "设置 " + Model.Ai.AiConfig.ProviderName + " Key";
-            SetAiKey.Click += new EventHandler(AiKey_Click);
-
-            ClearAiKey.Text = "清除 " + Model.Ai.AiConfig.ProviderName + " Key";
-            ClearAiKey.Click += new EventHandler(ClearAiKey_Click);
-
-            SetTestMode.Text = "测试模式";
-            SetTestMode.Click += new EventHandler(TestMode_Click);
-            SetTestMode.Checked = PushWords.TestMode;
-
-            ImportWords.Text = "导入单词";
-            ImportWords.Click += new EventHandler(ImportWords_Click);
-
-            SelectBook.Text = "英语词汇";
-
-            SelectJpBook.Text = "日语词汇";
-
-            RandomTest.Text = "随机测试";
-
-            CheckUpdate.Text = "检查更新";
-            CheckUpdate.Click += new EventHandler(CheckUpdate_Click);
-
-            GotoHtml.Text = "使用说明";
-            GotoHtml.Click += new EventHandler(HowToUse_Click);
-
-            Dashboard.Text = "学习报告 \U0001f4ca";
-            Dashboard.Click += new EventHandler(Dashboard_Click);
-
-            Start.Text = "开机启动";
-            Start.Click += new EventHandler(Start_Click);
-            Start.Checked = AutoStartHelper.IsEnabled();
-
-            // 首次迁移：旧版用启动文件夹快捷方式，自动迁移到注册表
+            // 首次迁移：旧版用启动文件夹快捷方式，自动迁移到注册表（原行为，不改动）
             string oldStartupLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "ToastFish.lnk");
-            if (!Start.Checked && File.Exists(oldStartupLnk))
+            if (!_autoStartItem.Checked && File.Exists(oldStartupLnk))
             {
                 AutoStartHelper.Enable();
                 try { File.Delete(oldStartupLnk); } catch { }
-                Start.Checked = true;
+                _autoStartItem.Checked = true;
             }
 
-            ExitMenuItem.Text = "退出";
-            ExitMenuItem.Click += new EventHandler(ExitApp_Click);
+            // 保留原初始化语义：仅原英语 16 本与 Goin 会匹配并执行 SelectBook_Click。
+            // StdJp_Mid 的初始化勾选缺省是原实现已有的基线缺陷，本轮不借重排修复。
+            foreach (var bookItem in _bookItems)
+            {
+                string tableName = bookItem.Tag as string;
+                if (ShouldSelectBookOnInit(tableName, Select.TABLE_NAME))
+                {
+                    bookItem.PerformClick();
+                    break;
+                }
+            }
+        }
 
-            ToolStripItem CET4_1 = new ToolStripMenuItem("四级核心词汇");
-            CET4_1.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem CET4_3 = new ToolStripMenuItem("四级完整词汇");
-            CET4_3.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem CET6_1 = new ToolStripMenuItem("六级核心词汇");
-            CET6_1.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem CET6_3 = new ToolStripMenuItem("六级完整词汇");
-            CET6_3.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem GMAT_3 = new ToolStripMenuItem("GMAT词汇");
-            GMAT_3.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem GRE_2 = new ToolStripMenuItem("GRE词汇");
-            GRE_2.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem IELTS_3 = new ToolStripMenuItem("IELTS词汇");
-            IELTS_3.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem TOEFL_2 = new ToolStripMenuItem("TOEFL词汇");
-            TOEFL_2.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem SAT_2 = new ToolStripMenuItem("SAT词汇");
-            SAT_2.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem KaoYan_1 = new ToolStripMenuItem("考研必考词汇");
-            KaoYan_1.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem KaoYan_2 = new ToolStripMenuItem("考研完整词汇");
-            KaoYan_2.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem KaoYan_3 = new ToolStripMenuItem("考研词频词汇");
-            KaoYan_3.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem Level4_1 = new ToolStripMenuItem("专四真题高频词");
-            Level4_1.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem Level4luan_2 = new ToolStripMenuItem("专四核心词汇");
-            Level4luan_2.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem Level8_1 = new ToolStripMenuItem("专八真题高频词");
-            Level8_1.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem Level8luan_2 = new ToolStripMenuItem("专八核心词汇");
-            Level8luan_2.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem Goin = new ToolStripMenuItem("顺序五十音");
-            Goin.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem StdJp_Mid = new ToolStripMenuItem("标准日本语中级词汇");
-            StdJp_Mid.Click += new EventHandler(SelectBook_Click);
-            ToolStripItem RandomWord = new ToolStripMenuItem("随机单词测试");
-            RandomWord.Click += new EventHandler(RandomWordTest_Click);
-            ToolStripItem RandomGoin = new ToolStripMenuItem("随机五十音测试");
-            RandomGoin.Click += new EventHandler(RandomGoinTest_Click);
-            ToolStripItem RandomJpWord = new ToolStripMenuItem("随机日语单词测试");
-            RandomJpWord.Click += new EventHandler(RandomJpWordTest_Click);
-            ToolStripItem Pdf = new ToolStripMenuItem("Star!!");
-            Pdf.Click += new EventHandler(OpenPdf_Click);
-            ToolStripItem Use = new ToolStripMenuItem("使用说明(必读)");
-            Use.Click += new EventHandler(HowToUse_Click);
-            ToolStripItem Site = new ToolStripMenuItem("官方网站");
-            Site.Click += new EventHandler(Site_Click);
-            ToolStripItem Shortcuts = new ToolStripMenuItem("快捷方式");
-            Shortcuts.Click += new EventHandler(ShortCuts_Click);
-            ToolStripItem ResetLearingStatus = new ToolStripMenuItem("重置进度");
-            ResetLearingStatus.Click += new EventHandler(ResetLearingStatus_Click);
+        private static bool ShouldSelectBookOnInit(string tableName, string currentTableName)
+        {
+            return tableName != null && tableName != "StdJp_Mid" && tableName == currentTableName;
+        }
 
-
- 
-
-
-
-
-            if (Select.TABLE_NAME == "CET4_1")
-                CET4_1.PerformClick();
-            else if (Select.TABLE_NAME == "CET4_3")
-                CET4_3.PerformClick();
-            else if (Select.TABLE_NAME == "CET6_1")
-                CET6_1.PerformClick();
-            else if (Select.TABLE_NAME == "CET6_3")
-                CET6_3.PerformClick();
-            else if (Select.TABLE_NAME == "GMAT_3")
-                GMAT_3.PerformClick();
-            else if (Select.TABLE_NAME == "GRE_2")
-                GRE_2.PerformClick();
-            else if (Select.TABLE_NAME == "IELTS_3")
-                IELTS_3.PerformClick();
-            else if (Select.TABLE_NAME == "TOEFL_2")
-                TOEFL_2.PerformClick();
-            else if (Select.TABLE_NAME == "SAT_2")
-                SAT_2.PerformClick();
-            else if (Select.TABLE_NAME == "KaoYan_1")
-                KaoYan_1.PerformClick();
-            else if (Select.TABLE_NAME == "KaoYan_2")
-                KaoYan_2.PerformClick();
-            else if (Select.TABLE_NAME == "KaoYan_3")
-                KaoYan_3.PerformClick();
-            else if (Select.TABLE_NAME == "Level4_1")
-                Level4_1.PerformClick();
-            else if (Select.TABLE_NAME == "Level4luan_2")
-                Level4luan_2.PerformClick();
-            else if (Select.TABLE_NAME == "Level8_1")
-                Level8_1.PerformClick();
-            else if (Select.TABLE_NAME == "Level8luan_2")
-                Level8luan_2.PerformClick();
-            else if (Select.TABLE_NAME == "Goin")
-                Goin.PerformClick();
-
-            Cms.Items.Add(Begin);
-            //Cms.Items.Add(SetNumber);
-            Cms.Items.Add(ImportWords);
-            Cms.Items.Add(SelectBook);
-            Cms.Items.Add(SelectJpBook);
-            Cms.Items.Add(RandomTest);
-            Cms.Items.Add(Settings);
-            Cms.Items.Add(GotoHtml);
-
-            // #145：热键被占用时的兜底入口 —— 托盘里永远能打开选题窗
-            ToolStripItem PracticeItem = new ToolStripMenuItem("短文练习" +
-                (_practiceKeyLabel.Length > 0 ? "（" + _practiceKeyLabel + "）" : "") + "…");
-            PracticeItem.Click += new EventHandler((s, e) => Model.PushControl.PassagePractice.Begin());
-            Cms.Items.Add(PracticeItem);
-
-            Cms.Items.Add(Dashboard);
-            Cms.Items.Add(Start);
-            Cms.Items.Add(ExitMenuItem);
-
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(CET4_1);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(CET4_3);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(CET6_1);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(CET6_3);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(GMAT_3);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(GRE_2);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(IELTS_3);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(TOEFL_2);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(SAT_2);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(KaoYan_1);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(KaoYan_2);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(KaoYan_3);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(Level4_1);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(Level4luan_2);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(Level8_1);
-            ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems.Add(Level8luan_2);
-            ((ToolStripDropDownItem)Cms.Items[3]).DropDownItems.Add(Goin);
-            ((ToolStripDropDownItem)Cms.Items[3]).DropDownItems.Add(StdJp_Mid);
-            ((ToolStripDropDownItem)Cms.Items[4]).DropDownItems.Add(RandomWord);
-            ((ToolStripDropDownItem)Cms.Items[4]).DropDownItems.Add(RandomGoin);
-            ((ToolStripDropDownItem)Cms.Items[4]).DropDownItems.Add(RandomJpWord);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetNumber);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAccent);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetRecallMode);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAutoPlay);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAutoLog);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiEssay);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiModel);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiModels);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiProvider);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetAiKey);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(ClearAiKey);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(SetTestMode);
-            ((ToolStripDropDownItem)Cms.Items[5]).DropDownItems.Add(ResetLearingStatus);
-            
-            ((ToolStripDropDownItem)Cms.Items[6]).DropDownItems.Add(Shortcuts);
-            ((ToolStripDropDownItem)Cms.Items[6]).DropDownItems.Add(Use);
-            ((ToolStripDropDownItem)Cms.Items[6]).DropDownItems.Add(Site);
-            ((ToolStripDropDownItem)Cms.Items[6]).DropDownItems.Add(Pdf);
-            ((ToolStripDropDownItem)Cms.Items[6]).DropDownItems.Add(CheckUpdate);            
+        protected override void OnClosed(EventArgs e)
+        {
+            if (_trayBeginFont != null)
+            {
+                _trayBeginFont.Dispose();
+                _trayBeginFont = null;
+            }
+            base.OnClosed(e);
         }
 
         // ───────────── 更新检查（2026-10-15 新增）─────────────
@@ -852,12 +844,6 @@ namespace ToastFish
             thread.Start();
         }
 
-        /// <summary>口音名称，只用于菜单文案（1 = 美式，2 = 英式）。</summary>
-        private static string AccentLabel(int engType)
-        {
-            return engType == 1 ? "美式 US" : "英式 UK";
-        }
-
         /// <summary>
         /// 切换读音口音（#125）：1 = 美式，2 = 英式。
         /// 这一个值同时决定弹窗里的音标（usPhone / ukPhone）和发音音频（有道 dictvoice 的 type=1 / type=2，
@@ -882,7 +868,6 @@ namespace ToastFish
             }
             AccentUS.Checked = engType == 1;
             AccentUK.Checked = engType == 2;
-            SetAccent.Text = "读音口音（" + AccentLabel(engType) + "）";
             ToastBridge.ShowMessage("ToastFish",
                 engType == 1 ? "已切换为美式发音（音标也一起切）" : "已切换为英式发音（音标也一起切）", 3000);
         }
@@ -1016,18 +1001,11 @@ namespace ToastFish
         private void SelectBook_Click(object sender, EventArgs e)
         {
             ToolStripMenuItem curitem = sender as ToolStripMenuItem;
-            if (curitem != null && curitem.OwnerItem !=null)
+            // 只改扁平书项列表的勾选态；不依赖菜单挂接顺序、根索引或父项文本。
+            if (curitem != null && _bookItems != null)
             {
-                var Cms = (curitem.OwnerItem as ToolStripMenuItem).Owner as ContextMenuStrip;
-                //int index = (curitem.OwnerItem as ToolStripMenuItem).DropDownItems.IndexOf(item);
-                foreach (var itemi in ((ToolStripDropDownItem)Cms.Items[2]).DropDownItems)
-                {
-                    (itemi as ToolStripMenuItem).Checked = false;
-                }
-                foreach (var itemi in ((ToolStripDropDownItem)Cms.Items[3]).DropDownItems)
-                {
-                    (itemi as ToolStripMenuItem).Checked = false;
-                }
+                foreach (var bookItem in _bookItems)
+                    bookItem.Checked = false;
             }
             curitem.Checked = true;
            // (sender as ToolStripMenuItem).Checked = !(sender as ToolStripMenuItem).Checked;
@@ -1385,14 +1363,14 @@ namespace ToastFish
                 Model.Ai.AiConfig.ProviderName + " 的" + title + "已设置为：" + input.Trim());
         }
 
-        /// <summary>同步「设置 AI 模型名」子菜单上显示的当前模型名。</summary>
+        /// <summary>同步 AI 设置内两片模型名直叶的当前值、转义与省略号。</summary>
         private void RefreshAiModelMenuText()
         {
-            SetAiFastModel.Text = "快速模型名（" + Model.Ai.AiConfig.Model + "）";
-            SetAiReasonModel.Text = "推理模型名（" + Model.Ai.AiConfig.ReasonModel + "）";
+            SetAiFastModel.Text = FormatFastModelText();
+            SetAiReasonModel.Text = FormatReasonModelText();
         }
 
-        /// <summary>构造一个「AI 服务商」子菜单项，Tag 保存服务商编号。</summary>
+        /// <summary>构造 AI 设置内一个服务商直叶，Tag 保存服务商编号。</summary>
         private System.Windows.Forms.ToolStripMenuItem MakeProviderItem(string text, int provider)
         {
             var item = new System.Windows.Forms.ToolStripMenuItem();
@@ -1430,14 +1408,9 @@ namespace ToastFish
             }
 
             // 勾选态与菜单文字同步
-            foreach (System.Windows.Forms.ToolStripItem drop in SetAiProvider.DropDownItems)
-            {
-                var mi = drop as System.Windows.Forms.ToolStripMenuItem;
-                if (mi != null && mi.Tag != null) mi.Checked = ((int)mi.Tag == provider);
-            }
-            SetAiProvider.Text = "AI 服务商（" + Model.Ai.AiConfig.ProviderName + "）";
-            SetAiKey.Text = "设置 " + Model.Ai.AiConfig.ProviderName + " Key";
-            ClearAiKey.Text = "清除 " + Model.Ai.AiConfig.ProviderName + " Key";
+            foreach (var providerItem in _providerItems)
+                providerItem.Checked = ((int)providerItem.Tag == provider);
+            RefreshAiProviderMenuText();
             RefreshAiModelMenuText();
 
             if (string.IsNullOrWhiteSpace(Model.Ai.AiConfig.ApiKey))

@@ -153,6 +153,7 @@
     <Compile Include="Model\PushControl\PushGoinWords.cs" />
     <Compile Include="Model\PushControl\PushJpWords.cs" />
     <Compile Include="Model\PushControl\PushWords.cs" />
+    <Compile Include="Model\PushControl\Round\*.cs" />
     <Compile Include="Model\PushControl\PassagePractice.cs" />
     <Compile Include="Model\PushControl\ToastBridge.cs" />
     <Compile Include="Model\PushControl\WordType.cs" />
@@ -224,6 +225,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="View\NotificationForm.cs" />
+    <Compile Include="View\Popup\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Properties\AssemblyInfo.cs">
