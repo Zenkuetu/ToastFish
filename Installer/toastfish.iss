@@ -234,6 +234,10 @@ Source: "{#SourceRoot}\Resources\essay_api.py"; DestDir: "{app}\Resources"; Flag
 Source: "{#SourceRoot}\Resources\python\*"; DestDir: "{app}\Resources\python"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
 ; 仅供安装过程调用，不安装到 {app}
 Source: "kill_python.ps1"; DestDir: "{tmp}"; Flags: dontcopy deleteafterinstall
+; 停 ToastFish 的路径保护脚本：安装阶段仅从临时目录提取，不写入 {app}
+Source: "kill_toastfish.ps1"; DestDir: "{tmp}"; Flags: dontcopy deleteafterinstall
+; 卸载器不能使用 ExtractTemporaryFile；安装同一脚本供卸载阶段调用（普通文件默认随卸载删除）
+Source: "kill_toastfish.ps1"; DestDir: "{app}"; Flags: ignoreversion; Components: main
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -247,12 +251,32 @@ var
   IsFirstDbInstall: Boolean;
   MigrationPage: TInputFileWizardPage;
 
-// 强制关闭运行中的 ToastFish（失败不中止）
-procedure KillToastFish;
+// 仅停止 ExecutablePath 精确等于 AppDir\ToastFish.exe 的进程。
+// 返回保护脚本退出码：0=已无目标或全部停止；非0=路径无法核实/停止失败。绝不按映像名兜底。
+function StopToastFishAt(AppDir, Script: String): Integer;
 var
   ResultCode: Integer;
 begin
-  Exec('taskkill', '/F /IM ToastFish.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := -1;
+  if (AppDir = '') or (Script = '') then
+  begin
+    Log('StopToastFishAt refused: empty AppDir or helper path');
+    exit;
+  end;
+  if not FileExists(Script) then
+  begin
+    Log('StopToastFishAt refused: helper missing: ' + Script);
+    exit;
+  end;
+  if not Exec('powershell.exe',
+       '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" "' + AppDir + '"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('StopToastFishAt failed to launch helper: ' + Script);
+    exit;
+  end;
+  Result := ResultCode;
+  Log('StopToastFishAt: ' + AppDir + ' (exit ' + IntToStr(ResultCode) + ')');
 end;
 // 上一版登记过的安装目录（未安装过则为空串，去掉末尾反斜杠）
 function PrevInstallDir: String;
@@ -282,24 +306,42 @@ begin
        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Log('KillBundledPython: ' + AppDir + ' (exit ' + IntToStr(ResultCode) + ')');
 end;
-function InitializeSetup: Boolean;
-begin
-  Result := True;
-  KillToastFish;
-end;
-
 function InitializeUninstall: Boolean;
+var
+  AppDir: String;
+  GuardCode: Integer;
 begin
   Result := True;
-  KillToastFish;
+  AppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  // 卸载器不能 ExtractTemporaryFile，使用安装到 {app} 的同一脚本（普通文件默认随卸载删除）。
+  GuardCode := StopToastFishAt(AppDir, AppDir + '\kill_toastfish.ps1');
+  if GuardCode <> 0 then
+  begin
+    Result := False;
+    Log('InitializeUninstall aborted: path guard exit ' + IntToStr(GuardCode) + '; no name-based fallback');
+    MsgBox('无法确认并安全停止当前安装目录中的 ToastFish（保护脚本退出码 ' + IntToStr(GuardCode) + '）。卸载已中止，未按进程名强杀，也未删除文件。请先手动关闭该程序，或核实该目录权限后重试。', mbError, MB_OK);
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  AppDir, GuardScript: String;
+  GuardCode: Integer;
 begin
-  KillToastFish;
-  KillBundledPython(ExpandConstant('{app}'));
-  KillBundledPython(PrevInstallDir);
   Result := '';
+  AppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  // 此时 {app} 才是本次实际目标目录；先校验并仅停该目录的 ToastFish.exe。
+  ExtractTemporaryFile('kill_toastfish.ps1');
+  GuardScript := ExpandConstant('{tmp}\kill_toastfish.ps1');
+  GuardCode := StopToastFishAt(AppDir, GuardScript);
+  if GuardCode <> 0 then
+  begin
+    Log('PrepareToInstall aborted: ToastFish path guard exit ' + IntToStr(GuardCode));
+    Result := '无法确认并停止当前安装目录中的 ToastFish（保护脚本退出码 ' + IntToStr(GuardCode) + '）。安装已中止，未按进程名强杀，也未继续写入文件。请关闭该程序后重试。';
+    Exit;
+  end;
+  KillBundledPython(AppDir);
+  KillBundledPython(PrevInstallDir);
 end;
 
 // 自动搜索可能的旧数据库位置，避免升级时必须手填路径

@@ -50,6 +50,80 @@ function Assert-NoStagingDbBackups {
     }
 }
 
+# 枚举 staging 内的 Python 缓存（递归），供构建期清理与打包前复核使用。
+# 先规范化并验证目标位于实际 staging\Resources 内；越界路径和重解析点一律拒绝。
+function Resolve-StagingOwnedPath {
+    param(
+        [Parameter(Mandatory = $true)][string]$ResourcesDir,
+        [Parameter(Mandatory = $true)][string]$Path
+    )
+    $root = [IO.Path]::GetFullPath($ResourcesDir).TrimEnd('\')
+    $expectedRoot = [IO.Path]::GetFullPath((Join-Path $StagingDir 'Resources')).TrimEnd('\')
+    if (-not [string]::Equals($root, $expectedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "拒绝处理：$root 不是本次构建的 staging\Resources"
+    }
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not $full.StartsWith(($root + '\'), [StringComparison]::OrdinalIgnoreCase)) {
+        throw "拒绝处理 staging 边界之外的路径：$full（仅允许 $root 之下）"
+    }
+    return $full
+}
+
+function Get-StagingPythonCacheItems {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    $root = [IO.Path]::GetFullPath($ResourcesDir).TrimEnd('\')
+    $expectedRoot = [IO.Path]::GetFullPath((Join-Path $StagingDir 'Resources')).TrimEnd('\')
+    if (-not [string]::Equals($root, $expectedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "拒绝检查：$root 不是本次构建的 staging\Resources"
+    }
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) {
+        throw "staging Resources 不存在，无法检查 Python 缓存：$root"
+    }
+    $rootItem = Get-Item -LiteralPath $root -Force -ErrorAction Stop
+    if (($rootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "拒绝检查 staging 内的重解析点：$root"
+    }
+    $found = @(Get-ChildItem -LiteralPath $root -Recurse -Force -ErrorAction Stop | Where-Object {
+        ($_.PSIsContainer -and ($_.Name -eq '__pycache__')) -or ((-not $_.PSIsContainer) -and ($_.Extension -eq '.pyc'))
+    })
+    foreach ($item in $found) {
+        $owned = Resolve-StagingOwnedPath -ResourcesDir $root -Path $item.FullName
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "拒绝处理 staging 内的重解析点：$owned"
+        }
+    }
+    return $found
+}
+
+# 只清理已验证属于 staging\Resources 的 __pycache__ 目录与 *.pyc，绝不触碰真实 Resources。
+function Remove-StagingPythonCaches {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    $items = @(Get-StagingPythonCacheItems -ResourcesDir $ResourcesDir)
+    $removed = 0
+    foreach ($item in @($items | Sort-Object { $_.FullName.Length } -Descending)) {
+        $owned = Resolve-StagingOwnedPath -ResourcesDir $ResourcesDir -Path $item.FullName
+        if (-not (Test-Path -LiteralPath $owned)) { continue }
+        if ($item.PSIsContainer) {
+            Remove-Item -LiteralPath $owned -Recurse -Force -ErrorAction Stop
+        } else {
+            Remove-Item -LiteralPath $owned -Force -ErrorAction Stop
+        }
+        $removed++
+    }
+    Write-Host "  → staging Python 缓存已清理：$removed 项（仅 staging\Resources 内）" -ForegroundColor DarkGray
+}
+
+# 强制断言（ISCC 前）：staging 不得残留任何 __pycache__ 或 *.pyc
+function Assert-NoStagingPythonCaches {
+    param([Parameter(Mandatory = $true)][string]$ResourcesDir)
+    $leftoverCaches = @(Get-StagingPythonCacheItems -ResourcesDir $ResourcesDir)
+    if ($leftoverCaches.Count -gt 0) {
+        Write-Host "❌ staging 仍残留 Python 字节码缓存，已阻止 ISCC 打包：" -ForegroundColor Red
+        $leftoverCaches | ForEach-Object { Write-Host "   $($_.FullName)" -ForegroundColor Red }
+        throw "staging 仍残留 $($leftoverCaches.Count) 个 __pycache__/*.pyc 项，终止 ISCC 打包。"
+    }
+}
+
 # 枚举 staging 内的运行日志（递归），供构建期清理与打包前复核使用
 function Get-StagingLogFiles {
     param([Parameter(Mandatory = $true)][string]$ResourcesDir)
@@ -260,6 +334,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "    数据库已清洗: 全部学习记录已重置" -ForegroundColor White
 
+# 清洗只触及 staging 副本；最后清理随 Resources 复制进来的 Python 缓存（真实目录保持原样）
+Remove-StagingPythonCaches -ResourcesDir $resDir
+Assert-NoStagingPythonCaches -ResourcesDir $resDir
+
 Write-Host "✅ 打包文件准备完成" -ForegroundColor Green
 
 # ============ 步骤 3: 编译安装包 ============
@@ -275,6 +353,10 @@ Write-Host "  → 已验证 staging\Resources 无数据库备份残留" -Foregro
 # 强制断言（ISCC 打包前）：staging 不得残留任何 *.log 运行日志
 Assert-NoStagingLogs -ResourcesDir $resDir
 Write-Host "  → 已验证 staging\Resources 无 *.log 运行日志残留" -ForegroundColor DarkGray
+
+# 强制断言（ISCC 打包前）：staging 不得残留任何 __pycache__ 或 *.pyc
+Assert-NoStagingPythonCaches -ResourcesDir $resDir
+Write-Host "  → 已验证 staging\Resources 无 __pycache__/*.pyc 残留" -ForegroundColor DarkGray
 
 Write-Host "  → 运行 ISCC..."
 $issResult = & $ISCC $IssFile 2>&1

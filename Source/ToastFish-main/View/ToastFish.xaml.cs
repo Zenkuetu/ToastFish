@@ -632,12 +632,24 @@ namespace ToastFish
 
             try
             {
-                string installDir = GetInstallDir();
-                string exePath = Path.Combine(installDir, "ToastFish.exe");
+                // 落点与重启目标只有一个来源：当前真正运行的 exe。不能读卸载注册表或猜 LOCALAPPDATA。
+                string exePath = Model.UpdateDownloader.GetRunningExecutablePath();
+                string installDir = Path.GetDirectoryName(exePath);
+                if (!Model.UpdateDownloader.HasExpectedFileVersion(setupPath, info.Version))
+                {
+                    ShowUpdateFailed(info, "下载的安装包文件版本与待更新版本 " + info.Version + " 不符，未启动安装");
+                    return;
+                }
                 string logPath = Path.Combine(workDir, "install.log");
                 string scriptPath = Path.Combine(workDir, "apply_update.ps1");
+                string backupDir = Path.Combine(Path.GetTempPath(), "ToastFishUpdateBackup",
+                    DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N"));
+                string statusPath = Path.Combine(workDir, "apply-result.txt");
+                int ownerPid;
+                using (Process current = Process.GetCurrentProcess()) ownerPid = current.Id;
 
-                string script = Model.UpdateDownloader.BuildApplyScript(setupPath, exePath, logPath);
+                string script = Model.UpdateDownloader.BuildApplyScript(setupPath, exePath, logPath, info.Version,
+                    backupDir, statusPath, ownerPid);
                 File.WriteAllText(scriptPath, script, new System.Text.UTF8Encoding(true));   // 带 BOM：PowerShell 才按 UTF-8 解析中文路径
 
                 var psi = new ProcessStartInfo("powershell.exe",
@@ -648,10 +660,11 @@ namespace ToastFish
                     WindowStyle = ProcessWindowStyle.Hidden,
                     WorkingDirectory = workDir
                 };
-                Process.Start(psi);
-                try { PopupForm.LogPopup("UPDATE", "一键更新开始：" + info.Tag + " setup=" + setupPath + " installDir=" + installDir); } catch { }
+                Process launcher = Process.Start(psi);
+                if (launcher == null) throw new InvalidOperationException("无法启动更新安装脚本");
+                try { PopupForm.LogPopup("UPDATE", "一键更新开始：" + info.Tag + " setup=" + setupPath + " exe=" + exePath + " backup=" + backupDir); } catch { }
 
-                // 安装脚本会先等 2 秒再 taskkill 本进程；这里主动退出，让安装包能覆盖 ToastFish.exe
+                // 脚本只等待/结束上述 ownerPid、校验快照后安装；这里主动退出，让安装包能覆盖 ToastFish.exe
                 var dispatcher = PushWords.UIDispatcher;
                 if (dispatcher != null) dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -668,7 +681,7 @@ namespace ToastFish
         private void ShowUpdateFailed(Model.UpdateChecker.UpdateInfo info, string reason)
         {
             try { PopupForm.LogPopup("UPDATE", "更新失败：" + reason); } catch { }
-            string msg = "下载新版本失败：" + reason + "\n\n可以稍后重试，或前往 GitHub 手动下载。";
+            string msg = "更新失败：" + reason + "\n\n可以稍后重试，或前往 GitHub 手动下载。";
             try
             {
                 var t = NotificationForm.ShowWithButtons("更新失败", msg, new[] { "前往下载页", "关闭" }, 60000);
@@ -678,39 +691,6 @@ namespace ToastFish
                 }
             }
             catch { }
-        }
-
-        /// <summary>
-        /// 当前安装目录：优先读安装器写的卸载注册表项 InstallLocation，
-        /// 读不到就退回「本进程 exe 所在目录」（便携运行时也对）。
-        /// </summary>
-        private static string GetInstallDir()
-        {
-            try
-            {
-                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}_is1"))
-                {
-                    if (key != null)
-                    {
-                        string loc = key.GetValue("InstallLocation") as string;
-                        if (!string.IsNullOrEmpty(loc))
-                        {
-                            loc = loc.TrimEnd('\\');
-                            if (loc.Length > 0) return loc;
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            try
-            {
-                string exe = System.Reflection.Assembly.GetEntryAssembly().Location;
-                if (!string.IsNullOrEmpty(exe)) return Path.GetDirectoryName(exe);
-            }
-            catch { }
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ToastFish");
         }
 
         // #140：Alt+Q 整条链路都跑在 UI 线程（HotKey.cs:71-89 用 ComponentDispatcher 消息过滤器同步回调），
