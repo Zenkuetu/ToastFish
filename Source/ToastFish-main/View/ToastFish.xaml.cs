@@ -130,6 +130,10 @@ namespace ToastFish
         {
             string key = hotKey.Key.ToString();
             Debug.WriteLine("key pressed:" + key);
+            // #161：全屏期间弹窗只在等门卫，不能吞掉玩家在游戏里的 Alt+1..4 / S / R / P。
+            // Q（开始或恢复）与 H（显式隐藏/恢复）仍由下面的状态机处理。
+            if (key != "Q" && key != "H" && NotificationForm.IsCurrentPopupPendingDisplay)
+                return;
             switch (key) 
             {
                 case "Q":
@@ -427,6 +431,9 @@ namespace ToastFish
                 CreateTraySeparator(),
                 CreateTrayItem("检查更新…", CheckUpdate_Click),
                 CreateTraySeparator(),
+                CreateTrayItem("导出学习记录…", ExportLearningRecords_Click),
+                CreateTrayItem("导入并合并学习记录…", ImportLearningRecords_Click),
+                CreateTraySeparator(),
                 CreateTrayItem("重置当前词书进度…", ResetLearingStatus_Click),
             });
 
@@ -562,7 +569,8 @@ namespace ToastFish
                     var task = NotificationForm.ShowWithButtons("检查更新", prompt,
                         hasAsset ? new[] { "立即更新", "稍后再说" } : new[] { "前往下载", "稍后再说" },
                         NotificationForm.TIMEOUT_DIALOG);
-                    if (!(task.Wait(NotificationForm.TIMEOUT_DIALOG + 5000) && task.Result == 0)) return;
+                    // #161：确认框的时限只在真正可见后启动，不能在这里用墙鐘超时留下无人接收的弹窗。
+                    if (task.Result != 0) return;
 
                     if (!hasAsset)
                     {
@@ -685,7 +693,7 @@ namespace ToastFish
             try
             {
                 var t = NotificationForm.ShowWithButtons("更新失败", msg, new[] { "前往下载页", "关闭" }, 60000);
-                if (t.Wait(65000) && t.Result == 0)
+                if (t.Result == 0)
                 {
                     try { Process.Start(info.Url); } catch { }
                 }
@@ -729,6 +737,8 @@ namespace ToastFish
                 return;
             }
 
+            // 同步导出/导入或惊喜/另一轮已持有写入门时，不排队新一轮，也不消耗 2 秒防抖窗口。
+            if (ToastFish.Model.Sync.LearningRecordSync.IsBusy) return;
             StartRoundInBackground();
         }
 
@@ -1111,6 +1121,8 @@ namespace ToastFish
         // 绝不改 Global.currentBookName（否则一次随机测试会把用户当前词书永久改掉）。
         private void StartRandomTestThread(string targetTable, ParameterizedThreadStart start)
         {
+            // 不改 TABLE_NAME、不建线程；真正的学习入口仍会自行取同一个非重入门。
+            if (ToastFish.Model.Sync.LearningRecordSync.IsBusy) return;
             if (_randomTestBaseTable == null)
                 _randomTestBaseTable = Select.TABLE_NAME;
             string baseTable = _randomTestBaseTable;
@@ -1156,6 +1168,7 @@ namespace ToastFish
 
         private void RandomWordTest_Click(object sender, EventArgs e)
         {
+            if (ToastFish.Model.Sync.LearningRecordSync.IsBusy) return;
             AbortRunningTestThread();
             // 当前是日语/五十音时，英语随机测试借用 GRE_2；否则就在当前英语词书上测
             string target = (Select.TABLE_NAME == "StdJp_Mid" || Select.TABLE_NAME == "Goin") ? "GRE_2" : Select.TABLE_NAME;
@@ -1164,17 +1177,127 @@ namespace ToastFish
 
         private void RandomGoinTest_Click(object sender, EventArgs e)
         {
+            if (ToastFish.Model.Sync.LearningRecordSync.IsBusy) return;
             AbortRunningTestThread();
             StartRandomTestThread("Goin", new ParameterizedThreadStart(PushGoinWords.UnorderGoin));
         }
 
         private void RandomJpWordTest_Click(object sender, EventArgs e)
         {
+            if (ToastFish.Model.Sync.LearningRecordSync.IsBusy) return;
             AbortRunningTestThread();
             StartRandomTestThread("StdJp_Mid", new ParameterizedThreadStart(PushJpWords.UnorderWord));
         }
 
-        public  void ResetLearingStatus_Click(object sender, EventArgs e)
+        private bool _learningRecordsBusy;
+        private ToastFish.Model.Sync.LearningRecordSync.ExclusiveOperationToken _learningRecordsOperationToken;
+
+        // 整个文件选择/确认/结果提示期间只持有一个显式令牌。先取非重入门，再显示任何模态提示。
+        private bool TryEnterLearningRecordsSync()
+        {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null)
+            {
+                System.Windows.Forms.MessageBox.Show("学习、惊喜复习或另一项学习记录操作正在进行，请稍后再试。", "ToastFish 学习记录", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+            }
+            bool accepted = false;
+            try
+            {
+                if (_learningRecordsBusy)
+                {
+                    System.Windows.Forms.MessageBox.Show("学习记录导出/导入正在进行，请稍候。", "ToastFish", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return false;
+                }
+                if (PushWords.IsLearningActive || NotificationForm.HasAnyLivePopup || SurpriseReviewManager.IsSurpriseInProgress)
+                {
+                    System.Windows.Forms.MessageBox.Show("请先结束当前学习、测验或短文（包括等待作答的弹窗），再导出或导入学习记录。", "ToastFish 学习记录", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return false;
+                }
+                _learningRecordsOperationToken = operation;
+                _learningRecordsBusy = true;
+                accepted = true;
+                return true;
+            }
+            finally
+            {
+                if (!accepted) ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
+            }
+        }
+
+        private void ExitLearningRecordsSync()
+        {
+            var operation = _learningRecordsOperationToken;
+            _learningRecordsOperationToken = null;
+            if (operation == null) throw new InvalidOperationException("学习记录同步没有可释放的作用域令牌。");
+            ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
+            _learningRecordsBusy = false;
+        }
+
+        private void ExportLearningRecords_Click(object sender, EventArgs e)
+        {
+            if (!TryEnterLearningRecordsSync()) return;
+            try
+            {
+                using (var dialog = new System.Windows.Forms.SaveFileDialog())
+                {
+                    dialog.Title = "导出 ToastFish 学习记录";
+                    dialog.Filter = "ToastFish 学习记录 (*.toastfishsync)|*.toastfishsync|所有文件 (*.*)|*.*";
+                    dialog.DefaultExt = "toastfishsync";
+                    dialog.AddExtension = true;
+                    dialog.OverwritePrompt = true;
+                    dialog.FileName = "ToastFish-学习记录-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".toastfishsync";
+                    if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                    var report = ToastFish.Model.Sync.LearningRecordSync.ExportCurrent(dialog.FileName, _learningRecordsOperationToken);
+                    string skipped = string.IsNullOrEmpty(report.SkippedTables) ? "" : "\n跳过不支持的表：" + report.SkippedTables + "（不导入、不猜测）。";
+                    System.Windows.Forms.MessageBox.Show(
+                        "已导出学习记录包。\n保存位置：" + report.OutputPath +
+                        "\n内容：词进度 " + report.Words + " 条、日贡献 " + report.StudyLog + " 条、AI 短文记录 " + report.Essays + " 条" + skipped +
+                        "\n文件大小：" + report.Bytes + " 字节\nSHA-256：" + report.Sha256 +
+                        "\n\n此包只含学习记录，不含 AI Key、接口配置或日志。可复制到另一台电脑导入合并。",
+                        "ToastFish 导出成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.Forms.MessageBox.Show("导出失败，原数据库未被替换：\n" + ex.Message, "ToastFish 导出失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally { ExitLearningRecordsSync(); }
+        }
+
+        private void ImportLearningRecords_Click(object sender, EventArgs e)
+        {
+            if (!TryEnterLearningRecordsSync()) return;
+            try
+            {
+                using (var dialog = new System.Windows.Forms.OpenFileDialog())
+                {
+                    dialog.Title = "导入并合并 ToastFish 学习记录";
+                    dialog.Filter = "ToastFish 学习记录 (*.toastfishsync)|*.toastfishsync|所有文件 (*.*)|*.*";
+                    dialog.CheckFileExists = true;
+                    dialog.Multiselect = false;
+                    if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                    string selected = dialog.FileName;
+                    if (System.Windows.Forms.MessageBox.Show(
+                        "将校验并合并此学习记录包中的词进度、日贡献和 AI 短文记录。\n每台电脑保留各自较新的学习事实，重复导入不会重复计数；不改 Global 学习偏好、AI 设置/Key 或日志。\n\n导入前会先结算本机尚未记账的成绩，并在持有数据库写锁时用 SQLite Online Backup API 生成一致的单文件快照（含已提交的 WAL 内容），再只读校验 integrity_check。任何校验或写入失败都回滚，原学习数据不变。\n\n恢复快照时先退出程序，用备份目录中的 inami.db 覆盖运行库，并删除运行库旁旧的 inami.db-wal 和 inami.db-shm（单文件快照不包含本次导入）。合并后可退出再打开程序以重新载入学习状态。继续吗？",
+                        "确认导入并合并", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != System.Windows.Forms.DialogResult.Yes) return;
+                    var report = ToastFish.Model.Sync.LearningRecordSync.ImportCurrent(selected, _learningRecordsOperationToken);
+                    string backup = string.Join("\n  ", (report.BackupFiles ?? new List<string>()).ToArray());
+                    System.Windows.Forms.MessageBox.Show(
+                        "学习记录已合并并提交。\n本次采用：词进度 " + report.WordsApplied + " 条（较旧跳过 " + report.WordsSkippedOld + "）；日贡献 " + report.StudyApplied + " 条（较旧跳过 " + report.StudySkippedOld + "）；AI 短文 " + report.EssaysApplied + " 条（较旧跳过 " + report.EssaysSkippedOld + "）；另先结算本机待记账 " + report.LocalWordsSettled + " 词。" +
+                        "\n\n导入前一致快照目录：" + report.BackupDirectory + "\n单文件恢复物：\n  " + backup +
+                        "\n\n恢复时先退出程序，用该 inami.db 覆盖运行库并删除运行库旁旧的 -wal/-shm；此快照不含本次导入。请退出并重新打开 ToastFish 后再开始下一轮学习；备份不会自动回写。当前过程中未启动学习、未调用 AI，也未改动配置或日志。",
+                        "ToastFish 导入完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.Forms.MessageBox.Show("导入未完成，数据库事务已回滚：\n" + ex.Message, "ToastFish 导入失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally { ExitLearningRecordsSync(); }
+        }
+
+        public void ResetLearingStatus_Click(object sender, EventArgs e)
         {
            string TableName;
            bool isok= TablelDictionary.TryGetValue(Select.TABLE_NAME, out TableName);

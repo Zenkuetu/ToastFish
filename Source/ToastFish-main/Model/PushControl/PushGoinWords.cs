@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -20,6 +20,8 @@ namespace ToastFish.Model.PushControl
 
         public static void OrderGoin(Object Words)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             IsLearningActive = true;
             PushWords.RoundAbort = false;
             try
@@ -141,11 +143,13 @@ namespace ToastFish.Model.PushControl
             }
             pushGoinWords.PushMessage("结束了！恭喜！");
             }
-            finally { IsLearningActive = false; }
+            finally { IsLearningActive = false; ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
         }
 
         public static void UnorderGoin(Object Num)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             IsLearningActive = true;
             PushWords.RoundAbort = false;
             try
@@ -235,7 +239,7 @@ namespace ToastFish.Model.PushControl
             }
             pushGoinWords.PushMessage("结束了！恭喜！");
             }
-            finally { IsLearningActive = false; }
+            finally { IsLearningActive = false; ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
         }
 
         /// <summary>#155：五十音样卡从已废弃的 UWP Toast 迁到应用内 WinForms 弹窗。</summary>

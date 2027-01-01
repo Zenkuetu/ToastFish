@@ -157,7 +157,7 @@ namespace ToastFish.View
             try
             {
                 hotkeySub = Model.PushControl.PushWords.HotKeytObservable.Subscribe(
-                    key => { if (key == "1") enterPhase2(); });
+                    key => { if (form.Visible && key == "1") enterPhase2(); });
             }
             catch { }
             if (hotkeySub != null) ticket.AddCleanup(() => hotkeySub.Dispose());
@@ -868,7 +868,7 @@ namespace ToastFish.View
                 // ALT+1 热键开始测验（Phase 2 独立注册，Phase 1 的热键已随 form 关闭释放）
                 IDisposable quizHotkey = null;
                 try { quizHotkey = Model.PushControl.PushWords.HotKeytObservable.Subscribe(
-                    key => { if (key == "1") startQuiz(); }); } catch { }
+                    key => { if (form.Visible && key == "1") startQuiz(); }); } catch { }
                 if (quizHotkey != null) ticket.AddCleanup(() => quizHotkey.Dispose());
 
                 // #140：短文窗必须标记成交互弹窗（CreateTicket / ContinueWith 已设 Interactive=true）。

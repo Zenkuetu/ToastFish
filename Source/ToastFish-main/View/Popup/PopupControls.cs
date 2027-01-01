@@ -194,6 +194,19 @@ namespace ToastFish.View
         private const uint SWP_NOOWNERZORDER = 0x0200;
         private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
+        // #161：全屏门卫把「调用方要求显示」与「窗口真的可见」分开。等待期间窗口保持隐藏，
+        // 不占置顶带、不激活、不启动倒计时；每 200ms 在 UI 线程复询。
+        // 已显示的窗若随后进入全屏（先开学习、再启动游戏）同样主动让出屏幕并暂停倒计时，
+        // 直到脱离全屏再回原状态；不能只在首次 Show 时检查一次。
+        private const int ShowGatePollMs = 200;
+        private System.Windows.Forms.Timer _showGateTimer;
+        private bool _showPending;
+        private bool _fullscreenSuspended;
+
+        internal bool IsShowPending { get { return _showPending; } }
+        internal bool IsFullscreenSuspended { get { return _fullscreenSuspended; } }
+        internal bool IsWaitingForFullscreenExit { get { return _showPending || _fullscreenSuspended; } }
+
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
@@ -215,9 +228,135 @@ namespace ToastFish.View
         /// </summary>
         protected override void SetVisibleCore(bool value)
         {
-            if (value && IsHandleCreated) ReassertTopMostWithoutActivation();
-            base.SetVisibleCore(value);
-            if (value) ReassertTopMostWithoutActivation();
+            if (!value)
+            {
+                CancelDeferredShow();
+                base.SetVisibleCore(false);
+                return;
+            }
+
+            // 已经真正可见时的重复 SetVisibleCore 只维持旧语义，不因游戏此刻全屏而反向隐藏它。
+            if (Visible)
+            {
+                base.SetVisibleCore(true);
+                ReassertTopMostWithoutActivation();
+                EnsureGateMonitor();
+                return;
+            }
+
+            if (FullscreenPopupGate.ShouldDefer())
+            {
+                DeferShowUntilAllowed();
+                return;
+            }
+
+            CancelDeferredShow();
+            base.SetVisibleCore(true);
+            ReassertTopMostWithoutActivation();
+            EnsureGateMonitor();
+        }
+
+        private void EnsureGateMonitor()
+        {
+            if (!IsHandleCreated) CreateHandle();
+            if (_showGateTimer == null)
+            {
+                _showGateTimer = new System.Windows.Forms.Timer { Interval = ShowGatePollMs };
+                _showGateTimer.Tick += OnShowGateTick;
+            }
+            if (!_showGateTimer.Enabled) _showGateTimer.Start();
+        }
+
+        /// <summary>暂不交给 WinForms 显示：仅建隐藏句柄以便 Close/FormClosed 仍走统一生命周期。</summary>
+        private void DeferShowUntilAllowed()
+        {
+            _showPending = true;
+            EnsureGateMonitor();
+        }
+
+        private void OnShowGateTick(object sender, EventArgs e)
+        {
+            if (IsDisposed)
+            {
+                if (_showGateTimer != null) _showGateTimer.Stop();
+                return;
+            }
+            bool blocked = FullscreenPopupGate.ShouldDefer();
+            if (_showPending)
+            {
+                if (blocked) return;
+                // 真正走一次正常的显示入口；base 会触发 VisibleChanged，超时表从那一刻才开始。
+                // 计时器不在这里停：显示之后还要继续看守「先弹窗、后进全屏」。
+                _showPending = false;
+                base.SetVisibleCore(true);
+                ReassertTopMostWithoutActivation();
+                return;
+            }
+            if (_fullscreenSuspended)
+            {
+                if (blocked) return;
+                ResumeAfterFullscreen();
+                return;
+            }
+            if (Visible)
+            {
+                if (blocked) SuspendForFullscreen();
+                return;
+            }
+            // 用户 Alt+H 收起或正常关闭：CancelDeferredShow 已撤去所有等待状态，无需轮询。
+            if (_showGateTimer != null) _showGateTimer.Stop();
+        }
+
+        // 把已经真正可见的窗暂时从桌面撤下。不关闭、不投递结果、不重置剩余时限。
+        private void SuspendForFullscreen()
+        {
+            if (_fullscreenSuspended || !Visible) return;
+            var st = Tag as NotificationForm.PopupState;
+            if (st != null && st.Timer != null && st.Timer.Enabled)
+            {
+                int elapsed = (int)(DateTime.Now - st.StartedAt).TotalMilliseconds;
+                st.PausedRemainingMs = Math.Max(1000, st.TotalMs - elapsed);
+                st.Timer.Stop();
+            }
+            _fullscreenSuspended = true;
+            base.SetVisibleCore(false);   // 走内部让出，不调用 CancelDeferredShow / 不取消监视
+        }
+
+        private void ResumeAfterFullscreen()
+        {
+            _fullscreenSuspended = false;
+            var st = Tag as NotificationForm.PopupState;
+            if (st != null && st.Timer != null && st.PausedRemainingMs > 0)
+            {
+                st.TotalMs = st.PausedRemainingMs;
+                st.Timer.Interval = st.PausedRemainingMs;
+                st.PausedRemainingMs = -1;
+                st.ResumeTimerOnDisplay = true;   // VisibleChanged 消费并恢复计时
+            }
+            base.SetVisibleCore(true);
+            ReassertTopMostWithoutActivation();
+        }
+
+        // 供 Alt+H 在 Show 已被延后（Visible 仍 false）或已因全屏自动让出时撤销等待，
+        // 不能依赖 Hide 是否触发 setter。手动隐藏后不自动恢复，必须由用户 Alt+H/Alt+Q 恢复。
+        internal void CancelDeferredShow()
+        {
+            _showPending = false;
+            _fullscreenSuspended = false;
+            if (_showGateTimer != null) _showGateTimer.Stop();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _showGateTimer != null)
+            {
+                _showGateTimer.Stop();
+                _showGateTimer.Dispose();
+                _showGateTimer = null;
+            }
+            _showPending = false;
+            _fullscreenSuspended = false;
+            base.Dispose(disposing);
         }
 
         /// <summary>
@@ -227,7 +366,9 @@ namespace ToastFish.View
         /// </summary>
         internal void ReassertTopMostWithoutActivation()
         {
-            if (IsDisposed || !IsHandleCreated) return;
+            // 延后显示期间也没有资格进入 Z 序：只创建了隐藏句柄，绝不把置顶带压到全屏游戏之上。
+            // 已自动让出或 Alt+H 隐藏的窗，排队到期的重申也不能把它重新抬回 Z 序。
+            if (IsDisposed || !IsHandleCreated || !Visible || _showPending || _fullscreenSuspended) return;
             SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0,
                 SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         }
@@ -796,6 +937,12 @@ namespace ToastFish.View
         private void PollZoom()
         {
             if (IsDisposed) return;
+            // 等待全屏退出时不要因用户按着 Alt（包括 Alt+H/Q）提前缩放或碰 Z 序。
+            if (!Visible)
+            {
+                _modHeldMs = 0;
+                return;
+            }
             if (!_zoomable)
             {
                 _modHeldMs = 0;

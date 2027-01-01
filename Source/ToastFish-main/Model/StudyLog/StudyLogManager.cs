@@ -58,45 +58,9 @@ namespace ToastFish.Model.StudyLog
             int easy, int good, int hard, int again)
         {
             EnsureStudyLogTable(db);
-            string today = DateTime.Today.ToString("yyyy-MM-dd");
-
-            using (var cmd = db.CreateCommand())
-            {
-                // 先检查今天是否已有记录
-                cmd.CommandText = "SELECT COUNT(*) FROM StudyLog WHERE date = @date";
-                cmd.Parameters.AddWithValue("@date", today);
-                int existing = Convert.ToInt32(cmd.ExecuteScalar());
-
-                // 清除参数，避免后续 AddWithValue 因同名参数抛 ArgumentException
-                cmd.Parameters.Clear();
-
-                if (existing > 0)
-                {
-                    // 累加
-                    cmd.CommandText = @"UPDATE StudyLog SET
-                        wordsReviewed = wordsReviewed + @total,
-                        scoreEASY = scoreEASY + @easy,
-                        scoreGOOD = scoreGOOD + @good,
-                        scoreHARD = scoreHARD + @hard,
-                        scoreAGAIN = scoreAGAIN + @again
-                        WHERE date = @date";
-                }
-                else
-                {
-                    // 新插入
-                    cmd.CommandText = @"INSERT INTO StudyLog
-                        (date, bookName, wordsReviewed, scoreEASY, scoreGOOD, scoreHARD, scoreAGAIN)
-                        VALUES (@date, @book, @total, @easy, @good, @hard, @again)";
-                    cmd.Parameters.AddWithValue("@book", bookName);
-                }
-                cmd.Parameters.AddWithValue("@date", today);
-                cmd.Parameters.AddWithValue("@total", total);
-                cmd.Parameters.AddWithValue("@easy", easy);
-                cmd.Parameters.AddWithValue("@good", good);
-                cmd.Parameters.AddWithValue("@hard", hard);
-                cmd.Parameters.AddWithValue("@again", again);
-                cmd.ExecuteNonQuery();
-            }
+            // #162：按（来源安装,日期,词书）记一份贡献；兼容的 StudyLog 日汇总由此重建。
+            // total 可大于四个已知分桶之和，差值是 -1 未知评分；不得把它硬塞进 Again。
+            ToastFish.Model.Sync.LearningRecordSync.TrackStudyContribution(db, bookName, total, easy, good, hard, again);
         }
 
         /// <summary>

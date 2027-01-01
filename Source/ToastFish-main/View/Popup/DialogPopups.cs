@@ -365,6 +365,8 @@ namespace ToastFish.View
                 {
                     hotkeySub = Model.PushControl.PushWords.HotKeytObservable.Subscribe(key =>
                     {
+                        // #161：按钮窗可能仍在全屏延后期或被 Alt+H 收起；游戏里的 Alt+1..4 不算选择。
+                        if (!form.Visible) return;
                         int sel = -1;
                         if (key == "1") sel = 0;
                         else if (key == "2") sel = 1;

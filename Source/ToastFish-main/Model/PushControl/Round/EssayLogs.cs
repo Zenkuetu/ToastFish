@@ -33,7 +33,8 @@ namespace ToastFish.Model.PushControl
                     "已累计 " + pendingCount + " 个新词，是否在本轮生成 AI 短文？（新词学完即后台生成，测验结束后直接阅读）",
                     new[] { "生成短文", "暂不生成" }, 30000);
 
-                if (!t.Wait(35000)) return false;   // 弹窗未正常返回：兜底不生成
+                // #161：全屏延期内不计时；来源弹窗自己只在真正可见后启动 30 秒时限并必定投递结果。
+                // 不能再按墙鐘 35 秒提前判失败（否则迟到的选择会变成孤儿弹窗）。
                 return t.Result == 0;               // 0=生成短文；1=暂不生成；-1=超时
             }
             catch (Exception ex)

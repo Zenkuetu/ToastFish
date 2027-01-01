@@ -30,6 +30,8 @@ namespace ToastFish.View
             public int TotalMs;            // 原始超时（毫秒）
             public DateTime StartedAt;     // Timer 启动时刻
             public int PausedRemainingMs;  // 暂停时剩余毫秒数（-1 = 未暂停）
+            public bool CountdownStarted;  // #161：Timer 是否已随真实首次显示启动（延后等待期不计时）
+            public bool ResumeTimerOnDisplay; // #161：Alt+H 恢复排定，等真正可见再起表
             public bool Interactive;       // #94：是否"正在等用户按键"的弹窗（单词 / 测验）
             public bool Answered;          // #94：用户已经作答，可以安全关闭了
             public PopupTicket Ticket;     // P2：本次展示的生命周期凭据（PopupContracts.cs）
@@ -48,6 +50,29 @@ namespace ToastFish.View
         public static bool HasAnyLivePopup
         {
             get { var f = _current; return f != null && !f.IsDisposed; }
+        }
+
+        // #161：Show 已被调用但全屏门卫尚未真正显示。等待中的弹窗仍是活弹窗（AwaitAnswer/HasAnyLivePopup），
+        // 但不能接收游戏的按键，也不能被 Alt+Q 当成「已在屏幕、没有可恢复项」。
+        internal static bool IsCurrentPopupPendingDisplay
+        {
+            get
+            {
+                var f = _current as NoActivateForm;
+                return f != null && !f.IsDisposed && f.IsWaitingForFullscreenExit;
+            }
+        }
+
+        // 只有用户真正看得见的当前弹窗才接受答案类按键。手动 Alt+H 隐藏、全屏延后期均为 false。
+        internal static bool IsCurrentPopupVisibleForInput
+        {
+            get
+            {
+                var f = _current;
+                if (f == null || f.IsDisposed || _isHidden || !f.Visible) return false;
+                var gated = f as NoActivateForm;
+                return gated == null || !gated.IsShowPending;
+            }
         }
 
         /// <summary>
@@ -241,22 +266,51 @@ namespace ToastFish.View
                     // #155：TotalMs 必须跟着剩余时间走，否则每按一次 Alt+H 隐藏+恢复，超时都被重置回满
                     state.TotalMs = state.PausedRemainingMs;
                     state.Timer.Interval = state.PausedRemainingMs;
-                    state.Timer.Start();
-                    state.StartedAt = DateTime.Now;
                     state.PausedRemainingMs = -1;
+                    // #161：先把恢复意图登记给 ticket；Show 可能又一次被全屏门卫延后。
+                    // Timer.Start/StartedAt 只在真正 Visible 时发生，不在这里提前计时。
+                    state.ResumeTimerOnDisplay = true;
                 }
                 _current.Show();
+                state?.Ticket?.StartCountdownIfShown();
                 _isHidden = false;
             }
             else
             {
                 // 隐藏：停止 Timer，记录剩余时间
+                var gateForm = _current as NoActivateForm;
+                bool pendingBeforeFirstDisplay = gateForm != null && gateForm.IsShowPending;
+                bool fullscreenSuspended = gateForm != null && gateForm.IsFullscreenSuspended;
                 if (state?.Timer != null)
                 {
-                    state.Timer.Stop();
-                    int elapsed = (int)(DateTime.Now - state.StartedAt).TotalMilliseconds;
-                    state.PausedRemainingMs = Math.Max(1000, state.TotalMs - elapsed);
+                    if (fullscreenSuspended)
+                    {
+                        // 自动让出时已停表并保存剩余时间；这里只把「自动恢复」改成用户手动隐藏，
+                        // 不再按 StartedAt 二次重算（那会覆盖暂停值并把时限拉长）。
+                        state.Timer.Stop();
+                    }
+                    else
+                    {
+                        state.Timer.Stop();
+                        if (pendingBeforeFirstDisplay)
+                        {
+                            // #161：等待全屏期间没有 StartedAt 可算，Save 的 TotalMs 就是下次可用的时限
+                            // （首次显示为原始 timeout；已恢复过则为上次暂停的 PausedRemainingMs）。
+                            state.PausedRemainingMs = state.TotalMs;
+                            state.CountdownStarted = false;
+                            state.ResumeTimerOnDisplay = false;
+                        }
+                        else
+                        {
+                            int elapsed = (int)(DateTime.Now - state.StartedAt).TotalMilliseconds;
+                            state.PausedRemainingMs = Math.Max(1000, state.TotalMs - elapsed);
+                        }
+                    }
                 }
+                // Visible 已为 false 的等待窗，Hide setter 可能不再调用 SetVisibleCore(false)，
+                // 必须显式撤掉仍在游走的门卫；保留 _current 供 Alt+H/Alt+Q 恢复。
+                if (gateForm != null && (pendingBeforeFirstDisplay || fullscreenSuspended))
+                    gateForm.CancelDeferredShow();
                 _current.Hide();
                 _isHidden = true;
             }
@@ -269,9 +323,13 @@ namespace ToastFish.View
         public static bool ResumeCurrentPopup()
         {
             if (_current == null || _current.IsDisposed) return false;
-            if (!_isHidden) return false;   // 弹窗本来就在屏幕上，无需恢复
-            ToggleVisibility();
-            return true;
+            if (_isHidden)
+            {
+                ToggleVisibility();
+                return true;
+            }
+            // 初次 Show 已被门卫延后：它本来就在等待自动显示，不是「没有可恢复弹窗」。
+            return IsCurrentPopupPendingDisplay;
         }
 
         /// <summary>

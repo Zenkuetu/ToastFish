@@ -66,6 +66,31 @@ def reset_word_table(conn, table):
     print("  %s: %d/%d 已学 -> 已重置" % (table, learned, total))
 
 
+SYNC_WORD_TRIGGERS = ['TR_%s_SyncWord' % t for t in ENG_TABLES + ['StdJp_Mid']]
+SYNC_ESSAY_TRIGGERS = ['TR_EssayLog_SyncInsert', 'TR_EssayLog_SyncUpdate']
+SYNC_TABLES = ['SyncMetadata', 'SyncWordState', 'SyncStudyContribution']
+
+
+def drop_sync_schema(conn):
+    """删除开发机的同步来源/贡献/词状态事实与监听器，不能在清洗中触发墓碑或留下旧触发器。
+
+    先卸触发器再清词表，否则 UPDATE 会把开发 installation_id 写回 SyncWordState。
+    下一次程序 EnsureSchema 会用空的元数据生成各安装独立的 origin，并幂等重建所有同步对象。
+    """
+    existing = set(r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='trigger'").fetchall())
+    for name in SYNC_WORD_TRIGGERS + SYNC_ESSAY_TRIGGERS:
+        if name in existing:
+            conn.execute('DROP TRIGGER "%s"' % name.replace('"', '""'))
+            print("  %s: 同步触发器 -> 已删除" % name)
+    conn.execute('DROP INDEX IF EXISTS "UX_EssayLog_SyncKey"')
+    for name in SYNC_TABLES:
+        if table_exists(conn, name):
+            n = conn.execute('SELECT COUNT(*) FROM "%s"' % name).fetchone()[0]
+            conn.execute('DROP TABLE "%s"' % name)
+            print("  %s: %d 行同步元数据/事实 -> 已删除（表由首次运行重建）" % (name, n))
+
+
 def reset_database(db_path):
     if not os.path.exists(db_path):
         print("错误: 文件不存在 %s" % db_path)
@@ -78,6 +103,9 @@ def reset_database(db_path):
 
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA journal_mode=OFF")  # 加速批量写入
+
+    # ============ 0. 卸载并清除同步元数据/触发器/索引/账本（#162，SYNC-RESET-001） ============
+    drop_sync_schema(conn)
 
     # ============ 1. 英语词表（17 张，动态适配结构） ============
     for table in ENG_TABLES:

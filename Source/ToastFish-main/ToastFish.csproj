@@ -147,6 +147,11 @@
     <Compile Include="Model\Log\CreateLog.cs" />
     <Compile Include="Model\StudyLog\StudyLogManager.cs" />
     <Compile Include="Model\Sync\SyncProgressManager.cs" />
+    <Compile Include="Model\Sync\LearningRecordPackage.cs" />
+    <Compile Include="Model\Sync\LearningRecordSync.cs" />
+    <Compile Include="Model\Sync\LearningRecordSync.Schema.cs" />
+    <Compile Include="Model\Sync\LearningRecordSync.Export.cs" />
+    <Compile Include="Model\Sync\LearningRecordSync.Import.cs" />
     <Compile Include="Model\Mp3\DownloadMp3.cs" />
     <Compile Include="Model\Mp3\PlayMp3.cs" />
     <Compile Include="Model\PushControl\PushCustomizeWords.cs" />
@@ -345,6 +350,7 @@
     <Reference Include="Windows">
       <HintPath>C:\Program Files (x86)\Windows Kits\10\UnionMetadata\10.0.26100.0\Windows.winmd</HintPath>
     </Reference>
+    <Reference Include="System.IO.Compression" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <ItemGroup>

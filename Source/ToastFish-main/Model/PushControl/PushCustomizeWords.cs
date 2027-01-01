@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -32,6 +32,8 @@ namespace ToastFish.Model.PushControl
 
         public static new void Recitation(Object Words)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             IsLearningActive = true;
             PushWords.RoundAbort = false;
             try
@@ -75,7 +77,7 @@ namespace ToastFish.Model.PushControl
             }
             pushCustomizeWords.PushMessage("背完了！");
             }
-            finally { IsLearningActive = false; }
+            finally { IsLearningActive = false; ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
         }
     }
 }

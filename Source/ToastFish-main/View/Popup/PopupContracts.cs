@@ -149,6 +149,43 @@ namespace ToastFish.View
                 Answered = false,
                 Ticket = this
             };
+            form.VisibleChanged += OnTicketFormVisibleChanged;
+        }
+
+        // #161：全屏门卫可能把 Show 延后。只有 Form 真的由 WinForms 显示（VisibleChanged）
+        // 才启动首次超时；仅创建隐藏句柄、等待中或 Alt+H 暂存都不消耗时限。
+        private void OnTicketFormVisibleChanged(object sender, EventArgs e)
+        {
+            if (!ReferenceEquals(sender, Form)) return;
+            var form = (Form)sender;
+            if (form.IsDisposed || !form.Visible) return;
+            StartCountdownIfShown();
+        }
+
+        /// <summary>可见后的共同入口（也由 Alt+H 恢复路径在 Show 后调用；幂等）。</summary>
+        internal void StartCountdownIfShown()
+        {
+            var form = Form;
+            if (form == null || form.IsDisposed || !form.Visible) return;
+            var state = State;
+            var timer = state.Timer;
+            if (timer == null) return;
+            // Alt+H 恢复时上一次计时已经把 CountdownStarted 置 true；恢复意图必须先消费，
+            // 否则 Timer 永远不再启动。首次显示的 ResumeTimerOnDisplay 为 false。
+            if (state.ResumeTimerOnDisplay)
+            {
+                state.ResumeTimerOnDisplay = false;
+                state.CountdownStarted = true;
+                state.PausedRemainingMs = -1;
+                state.StartedAt = DateTime.Now;
+                timer.Start();
+                return;
+            }
+            if (state.CountdownStarted) return;
+            state.CountdownStarted = true;
+            state.PausedRemainingMs = -1;
+            state.StartedAt = DateTime.Now;
+            timer.Start();
         }
 
         internal bool IsReserved { get { return Completion.IsReserved; } }
@@ -193,6 +230,8 @@ namespace ToastFish.View
             State.Timer = timer;
             State.TotalMs = timeoutMs;
             State.PausedRemainingMs = -1;
+            State.CountdownStarted = false;
+            State.ResumeTimerOnDisplay = false;
             State.StartedAt = DateTime.Now;
             timer.Tick += (s, e) =>
             {
@@ -200,7 +239,9 @@ namespace ToastFish.View
                 if (Form.IsDisposed) return;
                 onTimeout(this);
             };
-            timer.Start();
+            // #161：不可在这里 timer.Start()——弹窗可能因全屏被延后。
+            // 真正可见后由 VisibleChanged 启动（已直接可见的旧调用也走同一入口）。
+            StartCountdownIfShown();
         }
 
         /// <summary>单词/测验超时：停表并隐藏，但不完成、不关闭（保留 _current，Alt+H/Alt+Q 可恢复）。</summary>
@@ -247,10 +288,13 @@ namespace ToastFish.View
             State.TotalMs = 0;
             State.StartedAt = DateTime.Now;
             State.PausedRemainingMs = -1;
+            State.CountdownStarted = false;
+            State.ResumeTimerOnDisplay = false;
             State.Interactive = Interactive;
             State.Answered = false;
             State.Ticket = this;
             newForm.Tag = State;
+            newForm.VisibleChanged += OnTicketFormVisibleChanged;
             newForm.FormClosed += (s, e) => NotificationForm.OnTicketFormClosed(this, newForm);
         }
         internal bool TryComplete(int result)

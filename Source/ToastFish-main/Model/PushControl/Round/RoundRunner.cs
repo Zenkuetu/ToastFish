@@ -27,6 +27,9 @@ namespace ToastFish.Model.PushControl
     {
         public static void Run(object wordtype)
         {
+            // 在写 IsLearningActive/建轮次之前先取得与惊喜/导出导入共用的唯一门令牌；嵌套 Recitation 借用同一令牌。
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             LearningRound round = new LearningRound();
             round.TableName = Select.TABLE_NAME;
             round.IsTestMode = TestMode;
@@ -40,7 +43,7 @@ namespace ToastFish.Model.PushControl
             PushWords pushWords = new PushWords();
             if (WordList.WordList != null)
             {
-                Recitation(wordtype);
+                RecitationWithOwnedOperation(wordtype, operation);
                 return;
             }
             Select Query = new Select();
@@ -469,6 +472,7 @@ namespace ToastFish.Model.PushControl
                 RoundSettlement.RollbackTestTransaction(round);
                 IsLearningActive = false;
                 DeactivateRoundAbort(round);
+                ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using ToastFish.Model.SqliteControl;
 using System.Linq;
@@ -85,6 +85,8 @@ namespace ToastFish.Model.PushControl
 
         public static new void Recitation(Object Words)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             IsLearningActive = true;
             PushWords.RoundAbort = false;
             try
@@ -229,11 +231,13 @@ namespace ToastFish.Model.PushControl
 
             pushJpWords.PushMessage("结束了！恭喜！");
             }
-            finally { IsLearningActive = false; }
+            finally { IsLearningActive = false; ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
         }
 
         public static new void UnorderWord(Object Num)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             IsLearningActive = true;
             PushWords.RoundAbort = false;
             try
@@ -309,7 +313,7 @@ namespace ToastFish.Model.PushControl
             }
             pushJpWords.PushMessage("结束了！恭喜！");
             }
-            finally { IsLearningActive = false; }
+            finally { IsLearningActive = false; ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
         }
     }
 }

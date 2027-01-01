@@ -456,7 +456,7 @@ namespace ToastFish.Model.PushControl
                     "AI 生成时间较长",
                     "已超过 3 分钟仍未完成，是否继续等待？",
                     new[] { "继续等待", "立即终止" }, 30000);
-                if (!t.Wait(35000)) return true;   // 弹窗未正常返回：兜底继续等待
+                // #161：等待用户选择，不设独立墙鐘；弹窗真正显示后自己的 30 秒时限仍会返回 -1/关闭。
                 return t.Result != 1;               // 0=继续、-1=超时未点 → 继续；1=立即终止
             }
             catch { return true; }

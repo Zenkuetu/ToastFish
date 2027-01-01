@@ -391,6 +391,16 @@ namespace ToastFish.Model.PushControl
 
         public static void Recitation(Object Words)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
+            try { RecitationWithOwnedOperation(Words, operation); }
+            finally { ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
+        }
+
+        // RoundRunner 取得唯一的轮次令牌后调用；这里借用同一令牌，不另开作用域、也不提前释放。
+        internal static void RecitationWithOwnedOperation(Object Words, ToastFish.Model.Sync.LearningRecordSync.ExclusiveOperationToken operation)
+        {
+            ToastFish.Model.Sync.LearningRecordSync.RequireExclusiveOperationOwned(operation);
             IsLearningActive = true;
             RoundAbort = false;
             try
@@ -524,6 +534,8 @@ namespace ToastFish.Model.PushControl
 
         public void UnorderWord(Object Num)
         {
+            var operation = ToastFish.Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null) return;
             IsLearningActive = true;
             RoundAbort = false;
             try
@@ -601,7 +613,7 @@ namespace ToastFish.Model.PushControl
             // // History.Clear()
             PushMessage("结束了！恭喜！");
             }
-            finally { IsLearningActive = false; }
+            finally { IsLearningActive = false; ToastFish.Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation); }
         }
 
         /// <summary>

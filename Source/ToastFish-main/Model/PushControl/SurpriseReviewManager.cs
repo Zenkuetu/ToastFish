@@ -88,29 +88,55 @@ namespace ToastFish.Model.PushControl
             if (roll >= SURPRISE_PROBABILITY)
                 return;
 
-            // 4. 设置重入锁
+            // 4. 从抽中这一刻就占住与同步/学习共用的写入门；后台生成、弹窗待答、回写全部在门内。
+            // 外部输入回调必须新建作用域：模态消息泵也是同一 UI 线程，旧线程静态深度会错误重入。
+            Model.Sync.LearningRecordSync.ExclusiveOperationToken operation = Model.Sync.LearningRecordSync.TryBeginExclusiveOperation();
+            if (operation == null)
+                return;
             _surpriseInProgress = true;
 
             System.Diagnostics.Debug.WriteLine("SurpriseReview: 触发！");
 
-            // 5. 切到 UI 线程执行
+            // 5. 切到 UI 线程执行；只移交这次取得的令牌，不在此处释放开门。
             var dispatcher = PushWords.UIDispatcher;
             if (dispatcher == null)
             {
                 _surpriseInProgress = false;
+                Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
                 return;
             }
-            dispatcher.BeginInvoke(new Action(ExecuteSurpriseReview));
+            bool reserved = false;
+            try
+            {
+                Model.Sync.LearningRecordSync.SuspendOwnedOperation(operation);
+                reserved = true;
+                dispatcher.BeginInvoke(new Action(() => ExecuteSurpriseReview(operation)));
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("SurpriseReview: 移交预约失败: " + ex);
+                _surpriseInProgress = false;
+                try
+                {
+                    if (reserved) Model.Sync.LearningRecordSync.AbandonSuspendedOperation(operation);
+                    else Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
+                }
+                catch (Exception releaseEx) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 取消失败预约异常: " + releaseEx); }
+            }
         }
 
         // ============ 核心：执行惊喜复习（UI 线程） ============
 
-        private static void ExecuteSurpriseReview()
+        private static void ExecuteSurpriseReview(Model.Sync.LearningRecordSync.ExclusiveOperationToken operation)
         {
+            // 触发器已挂起预约；到这里明确接管同一个令牌。接管失败属于所有权异常，不能吞。
+            Model.Sync.LearningRecordSync.AdoptOwnedOperation(operation);
+            bool ownsToken = true;
+            bool handedOff = false;
+            bool awaitingAnswer = false;
             Select select = null;
             try
             {
-                // 双重检查（UI 线程）
                 // #148：UI 线程再判一次（钩子线程到这里的这段时间里可能刚弹出一张交互弹窗）
                 if (PushWords.IsLearningActive || NotificationForm.HasAnyLivePopup)
                 {
@@ -128,20 +154,18 @@ namespace ToastFish.Model.PushControl
                 {
                     System.Diagnostics.Debug.WriteLine("SurpriseReview: 无已学卡片，跳过");
                     _surpriseInProgress = false;
-                    select.Dispose();
                     return;
                 }
                 Card card = cards[0];
 
                 // 3. 获取 2 个干扰词（优先同词性已学词 → 已学词 → 全库，排除目标词自身）
-                // #107（3.4.4）：排除与目标词同义的干扰词，否则两个选项都对
+                // #107（3.4.4）：排除与目标词同义干扰词，否则两个选项都对
                 List<Word> distractors = select.GetRandomReviewableWords(
                     2, card.word.wordRank, card.word.pos, card.word.tranCN);
                 if (distractors.Count < 2)
                 {
                     System.Diagnostics.Debug.WriteLine("SurpriseReview: 干扰词不足，跳过");
                     _surpriseInProgress = false;
-                    select.Dispose();
                     return;
                 }
 
@@ -191,6 +215,9 @@ namespace ToastFish.Model.PushControl
 
                 _currentSubscription = PushWords.HotKeytObservable.Subscribe(events =>
                 {
+                    // #161：全屏门卫可能尚未真正显示弹窗（或 Alt+H 已收起）。玩家在游戏里的按键
+                    // 绝不能被记成惊喜题答案、写回 SM2；只有当前这道题真可见才允许作答。
+                    if (!NotificationForm.IsCurrentPopupVisibleForInput) return;
                     int ansIdx = -1;
                     switch (events)
                     {
@@ -206,17 +233,17 @@ namespace ToastFish.Model.PushControl
                         answerHandled = true;
                     }
 
-                    _currentSubscription?.Dispose();
+                    try { _currentSubscription?.Dispose(); }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 释放热键订阅异常: " + ex); }
                     _currentSubscription = null;
-                    NotificationForm.CloseCurrent();
+                    try { NotificationForm.CloseCurrent(); }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 关闭惊喜弹窗异常: " + ex); }
 
-                    ThreadPool.QueueUserWorkItem(_ =>
-                    {
-                        ProcessAnswer(capturedCard, capturedSelect, ansIdx, capturedCorrectIdx);
-                    });
+                    handedOff = QueueAnswerWithToken(capturedCard, capturedSelect, ansIdx, capturedCorrectIdx, operation);
+                    ownsToken = false;
                 });
 
-                // 7. 显示弹窗
+                // 7. 显示弹窗。显示成功后令牌仍由本作用域持有，等回调或超时经 QueueAnswer 移交。
                 string title = wordToDef ? "惊喜复习 · 选释义" : "惊喜复习 · 选单词";
                 NotificationForm.ShowSurpriseQuizPopup(
                     title, question, displayChoices,
@@ -228,18 +255,15 @@ namespace ToastFish.Model.PushControl
                             answerHandled = true;
                         }
 
-                        _currentSubscription?.Dispose();
+                        try { _currentSubscription?.Dispose(); }
+                        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 释放热键订阅异常: " + ex); }
                         _currentSubscription = null;
 
-                        ThreadPool.QueueUserWorkItem(_ =>
-                        {
-                            if (answerIdx >= 0 && answerIdx <= 2)
-                                ProcessAnswer(capturedCard, capturedSelect, answerIdx, capturedCorrectIdx);
-                            else
-                                ProcessTimeout(capturedCard, capturedSelect);
-                        });
+                        handedOff = QueueAnswerWithToken(capturedCard, capturedSelect, answerIdx, capturedCorrectIdx, operation);
+                        ownsToken = false;
                     },
                     SURPRISE_TIMEOUT_MS);
+                awaitingAnswer = true;
             }
             catch (Exception ex)
             {
@@ -247,57 +271,103 @@ namespace ToastFish.Model.PushControl
                 _surpriseInProgress = false;
                 try { _currentSubscription?.Dispose(); } catch { }
                 _currentSubscription = null;
-                try { select?.Dispose(); } catch { }
+            }
+            finally
+            {
+                // 只有仍持有本次令牌且既未交给 worker、也尚未进入待作答状态时，才由本层清理。
+                if (ownsToken && !handedOff && !awaitingAnswer)
+                {
+                    try { select?.Dispose(); }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 释放 Select 异常: " + ex); }
+                    _surpriseInProgress = false;
+                    Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
+                }
+            }
+        }
+
+        // 门令牌从 UI 线程移交给唯一的答题/超时工作项；worker 在入口接管一次，并在同一层的 finally 释放。
+        private static bool QueueAnswerWithToken(Card card, Select select, int answerIdx, int correctIdx, Model.Sync.LearningRecordSync.ExclusiveOperationToken operation)
+        {
+            // 契约：调用方持有已接管的唯一令牌；不能挂起时直接抛出，不假装已入队。
+            Model.Sync.LearningRecordSync.RequireExclusiveOperationOwned(operation);
+            Model.Sync.LearningRecordSync.SuspendOwnedOperation(operation);
+            try
+            {
+                ThreadPool.QueueUserWorkItem(_ => RunOwnedAnswer(card, select, answerIdx, correctIdx, operation));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // 工作项未入队：同一 UI 线程收回刚刚挂起的预约，再按原契约清理；接管/释放错误不吞。
+                System.Diagnostics.Debug.WriteLine("SurpriseReview: QueueAnswer 异常: " + ex);
+                Model.Sync.LearningRecordSync.AdoptOwnedOperation(operation);
+                try
+                {
+                    try { select.Dispose(); } catch (Exception disposeEx) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 释放 Select 异常: " + disposeEx); }
+                    _surpriseInProgress = false;
+                }
+                finally
+                {
+                    Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
+                }
+                return false;
+            }
+        }
+
+        // 兼容既有隔离测试的反射入口；生产回调全部传入 ExecuteSurpriseReview 捕获的同一个令牌。
+        private static bool QueueAnswer(Card card, Select select, int answerIdx, int correctIdx)
+        {
+            var operation = Model.Sync.LearningRecordSync.OwnedExclusiveOperationTokenForCurrentThread();
+            return QueueAnswerWithToken(card, select, answerIdx, correctIdx, operation);
+        }
+
+        // 唯一的答题/超时 worker：入口 Adopt 与 finally Exit 成对；业务异常只记日志，所有权异常不在吞错范围。
+        private static void RunOwnedAnswer(Card card, Select select, int answerIdx, int correctIdx, Model.Sync.LearningRecordSync.ExclusiveOperationToken operation)
+        {
+            Model.Sync.LearningRecordSync.AdoptOwnedOperation(operation);
+            try
+            {
+                if (answerIdx >= 0 && answerIdx <= 2)
+                    ProcessAnswer(card, select, answerIdx, correctIdx);
+                else
+                    ProcessTimeout(card, select);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("SurpriseReview: 答题处理异常: " + ex);
+            }
+            finally
+            {
+                try { select.Dispose(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine("SurpriseReview: 释放 Select 异常: " + ex); }
+                _surpriseInProgress = false;
+                Model.Sync.LearningRecordSync.ReleaseExclusiveOperation(operation);
             }
         }
 
         // ============ 答案处理（线程池线程） ============
 
+        // 调用约定：仅在队列 worker 已接管并持有唯一令牌时调用；此处不再接管/释放。
         private static void ProcessAnswer(Card card, Select select, int userChoice, int correctIdx)
         {
-            try
-            {
-                bool correct = (userChoice == correctIdx);
-                double score = correct ? Parameters.Good : Parameters.Again;
+            bool correct = (userChoice == correctIdx);
+            double score = correct ? Parameters.Good : Parameters.Again;
 
-                System.Diagnostics.Debug.WriteLine("SurpriseReview: 用户选择={0} 正确={1} → score={2}",
-                    userChoice, correctIdx, score);
+            System.Diagnostics.Debug.WriteLine("SurpriseReview: 用户选择={0} 正确={1} → score={2}",
+                userChoice, correctIdx, score);
 
-                card.updateCard(score);
-                select.updateCardDateBase(new List<Card> { card });
+            card.updateCard(score);
+            select.updateCardDateBase(new List<Card> { card });
 
-                if (!correct)
-                    ShowFailedWordPreview(card.word);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("SurpriseReview: ProcessAnswer 异常: " + ex.Message);
-            }
-            finally
-            {
-                try { select.Dispose(); } catch { }
-                _surpriseInProgress = false;
-            }
+            if (!correct)
+                ShowFailedWordPreview(card.word);
         }
 
         private static void ProcessTimeout(Card card, Select select)
         {
-            try
-            {
-                System.Diagnostics.Debug.WriteLine("SurpriseReview: 超时 → 视为 Again");
-                card.updateCard(Parameters.Again);
-                select.updateCardDateBase(new List<Card> { card });
-                ShowFailedWordPreview(card.word);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("SurpriseReview: ProcessTimeout 异常: " + ex.Message);
-            }
-            finally
-            {
-                try { select.Dispose(); } catch { }
-                _surpriseInProgress = false;
-            }
+            System.Diagnostics.Debug.WriteLine("SurpriseReview: 超时 → 视为 Again");
+            card.updateCard(Parameters.Again);
+            select.updateCardDateBase(new List<Card> { card });
+            ShowFailedWordPreview(card.word);
         }
 
         /// <summary>

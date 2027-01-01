@@ -7,7 +7,7 @@
 ; ★ 版本号唯一来源（Single Source of Truth）—— 发版时只改这一行，
 ;   build-installer.ps1 会读取它推导安装包文件名，VersionInfoVersion 由它拼接。
 ;   同步项：Source\ToastFish-main\Properties\AssemblyInfo.cs 的 AssemblyVersion/AssemblyFileVersion
-#define MyAppVersion "3.6.1"
+#define MyAppVersion "3.6.3"
 #define MyAppVersion4 MyAppVersion + ".0"
 #define MyAppPublisher "ToastFish"
 #define MyAppExeName "ToastFish.exe"
@@ -201,7 +201,7 @@ Name: "audio"; Description: "日语五十音发音（104 个 MP3，只学英语�
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："; Flags: checkedonce
 Name: "launchafter"; Description: "安装完成后立即启动 ToastFish"; GroupDescription: "其他："
-Name: "migratedata"; Description: "从旧版本导入学习进度（仅升级用户需要）"; GroupDescription: "数据迁移："; Flags: unchecked
+Name: "migratedata"; Description: "从旧版本导入学习进度（仅首次安装且目标无旧数据时可选，整库复制不合并）"; GroupDescription: "数据迁移："; Flags: unchecked
 
 [Files]
 ; 主程序
@@ -344,7 +344,7 @@ begin
   KillBundledPython(PrevInstallDir);
 end;
 
-// 自动搜索可能的旧数据库位置，避免升级时必须手填路径
+// 自动搜索可选的旧数据库文件位置，减少在迁移页手动填写路径
 // 顺序：注册表里的旧安装目录 → 安装包同级仓库目录 → 默认安装目录
 function AutoDetectOldDb: String;
 var
@@ -389,9 +389,9 @@ begin
 
   MigrationPage := CreateInputFilePage(
     wpSelectTasks,
-    '导入旧学习数据',
-    '找到旧版 ToastFish 的数据库文件，保留你的学习进度和记录。',
-    '如果不导入旧数据，请留空并点击"下一步"。' + #13#10#13#10 +
+    '整库导入旧版学习进度',
+    '仅首次安装且目标无旧数据、没有需要保留的学习记录时适用；这是整库复制，不是合并。',
+    '请选择旧版 ToastFish 的 Resources 文件夹中的 inami.db；不导入请留空并点击"下一步"。' + #13#10#13#10 +
     '提示：数据库文件名为 inami.db，位于旧版 ToastFish 的 Resources 文件夹中。');
 
   MigrationPage.Add('数据库文件:', 'SQLite 数据库 (*.db)|*.db|所有文件|*.*', '.db');
